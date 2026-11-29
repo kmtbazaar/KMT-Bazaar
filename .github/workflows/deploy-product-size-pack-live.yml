@@ -364,6 +364,7 @@ jobs:
           const backend = fs.readFileSync("../backend/server.py", "utf8");
           const cartContext = fs.readFileSync("src/CartContext.tsx", "utf8");
           const cartScreen = fs.readFileSync("app/(tabs)/cart.tsx", "utf8");
+          const checkout = fs.readFileSync("app/checkout.tsx", "utf8");
 
           for (const label of ["RAM / Storage", "Clothing size", "Shoe size (UK)", "Pack size / Weight / Volume", "Portion / Serving", "Pack size / Strength"]) {
             assert.ok(config.includes(label), `Missing category-specific option label: ${label}`);

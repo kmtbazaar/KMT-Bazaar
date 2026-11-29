@@ -335,7 +335,7 @@ jobs:
                   start = text.find(marker)
                   if start < 0 or text.find(marker, start + len(marker)) >= 0:
                       raise SystemExit(f"STOP: Could not uniquely locate {function_name}; no VPS changes made.")
-                  route_end = text.find("\\n@api.", start + len(marker))
+                  route_end = text.find("\n@api.", start + len(marker))
                   end = route_end if route_end >= 0 else len(text)
                   return start, end
               live_start, live_end = bounds(live_source)
@@ -355,7 +355,7 @@ jobs:
           candidate_model_end = candidate_source.index(support_marker, candidate_model_start)
           source = source[:live_model_start] + candidate_source[candidate_model_start:candidate_model_end] + source[live_model_end:]
 
-          fallback_setting = re.compile(r"^GEMINI_FALLBACK_MODEL\\s*=.*$", re.M)
+          fallback_setting = re.compile(r"^GEMINI_FALLBACK_MODEL\s*=.*$", re.M)
           candidate_fallback = fallback_setting.findall(candidate_source)
           live_fallback = fallback_setting.findall(source)
           if len(candidate_fallback) != 1 or len(live_fallback) > 1:
@@ -363,10 +363,10 @@ jobs:
           if live_fallback:
               source = fallback_setting.sub(candidate_fallback[0], source, count=1)
           else:
-              model_setting = re.compile(r"^GEMINI_MODEL\\s*=.*$", re.M)
+              model_setting = re.compile(r"^GEMINI_MODEL\s*=.*$", re.M)
               if len(model_setting.findall(source)) != 1:
                   raise SystemExit("STOP: Could not safely locate GEMINI_MODEL for fallback insertion.")
-              source = model_setting.sub(lambda match: match.group(0) + "\\n" + candidate_fallback[0], source, count=1)
+              source = model_setting.sub(lambda match: match.group(0) + "\n" + candidate_fallback[0], source, count=1)
 
           def extract_marked_block(candidate, start_marker, end_marker, label):
               if candidate.count(start_marker) != 1 or candidate.count(end_marker) != 1:
@@ -509,7 +509,9 @@ jobs:
               '        await _assert_single_cart_delivery_group(cart["items"], product)\n        stock = max(0, int(selected_variant.get("stock") or 0)) if selected_variant else max(0, int(product.get("stock") or 0))\n        quantity_of_other_lines = 0',
               "cart quantity delivery-time guard",
           )
-          # Checkout now chooses one delivery group and leaves the other groups in the cart.\n\n          if "GOOGLE_CLIENT_ID =" not in source:
+          # Checkout now chooses one delivery group and leaves the other groups in the cart.
+
+          if "GOOGLE_CLIENT_ID =" not in source:
               raise SystemExit("STOP: Existing server.py has no GOOGLE_CLIENT_ID setting; no file changes made.")
 
           # Normalize this one setting only; all other local server changes stay intact.
