@@ -373,8 +373,9 @@ jobs:
                   raise SystemExit("STOP: Could not safely locate GEMINI_MODEL for fallback insertion.")
               source = model_setting.sub(lambda match: match.group(0) + "\n" + candidate_fallback[0], source, count=1)
 
-          client_init_marker = "gemini_client = genai.Client("
-          if candidate_source.count("GEMINI_HTTP_TIMEOUT_MS = 15000") != 1 or candidate_source.count(client_init_marker) != 1:
+          candidate_client_marker = "gemini_client = ("
+          legacy_client_marker = "gemini_client = genai.Client("
+          if candidate_source.count("GEMINI_HTTP_TIMEOUT_MS = 15000") != 1 or candidate_source.count(candidate_client_marker) != 1:
               raise SystemExit("STOP: Candidate bounded Gemini client configuration is missing or duplicated; no VPS changes made.")
           candidate_client_start = candidate_source.index("GEMINI_HTTP_TIMEOUT_MS = 15000")
           candidate_client_end = candidate_source.index("\n\npwd_context =", candidate_client_start)
@@ -382,8 +383,9 @@ jobs:
               raise SystemExit("STOP: Could not safely bound candidate Gemini client configuration; no VPS changes made.")
           live_client_start = source.find("GEMINI_HTTP_TIMEOUT_MS =")
           if live_client_start < 0:
-              live_client_start = source.find(client_init_marker)
-          if live_client_start < 0 or source.count(client_init_marker) != 1:
+              live_client_start = source.find(legacy_client_marker)
+          live_client_count = source.count(candidate_client_marker) + source.count(legacy_client_marker)
+          if live_client_start < 0 or live_client_count != 1:
               raise SystemExit("STOP: Could not uniquely locate live Gemini client configuration; no VPS changes made.")
           live_client_end = source.find("\n\npwd_context =", live_client_start)
           if live_client_end <= live_client_start:
