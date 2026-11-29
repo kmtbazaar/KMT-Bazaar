@@ -239,8 +239,8 @@ export default function Cart() {
 
       <View style={s.checkoutBar}>
         <View>
-          <Text style={s.checkoutTotal}>{formatRupees(cart.total)}</Text>
-          <Text style={s.checkoutSub}>Total · {cart.item_count} items</Text>
+          <Text style={s.checkoutTotal}>{formatRupees(visibleTotal)}</Text>
+          <Text style={s.checkoutSub}>Selected order · {visibleItemCount} items</Text>
         </View>
         <Pressable testID="proceed-to-checkout" onPress={() => router.push({
           pathname: "/checkout",

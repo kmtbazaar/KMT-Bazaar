@@ -1261,6 +1261,35 @@ jobs:
             exit 1
           fi
 
+          python3 - <<'PY'
+          import json
+          import urllib.error
+          import urllib.request
+
+          request = urllib.request.Request(
+              "http://127.0.0.1:8001/api/ai/chat",
+              data=json.dumps({"message": "Reply with exactly: KMT AI OK"}).encode("utf-8"),
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(request, timeout=28) as response:
+                  payload = json.loads(response.read().decode("utf-8"))
+                  if response.status == 200 and str(payload.get("message") or "").strip():
+                      print("AI_CHAT_SMOKE_PASS")
+                  else:
+                      print("AI_CHAT_SMOKE_FAIL status=" + str(response.status) + " empty_or_invalid_response")
+          except urllib.error.HTTPError as error:
+              try:
+                  payload = json.loads(error.read().decode("utf-8"))
+                  detail = str(payload.get("detail") or "AI endpoint returned an error")
+              except Exception:
+                  detail = "AI endpoint returned a non-JSON error"
+              print("AI_CHAT_SMOKE_FAIL status=" + str(error.code) + " detail=" + detail[:240])
+          except Exception as error:
+              print("AI_CHAT_SMOKE_FAIL transport=" + type(error).__name__)
+          PY
+
           echo "BACKEND_HEALTH_CHECK_PASS"
           echo "BACKEND_BACKUP=$BACKUP"
           echo "DEPLOYED_COMMIT=$DEPLOY_SHA"

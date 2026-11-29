@@ -347,26 +347,36 @@ export default function Checkout() {
   };
 
   const onPlace = async () => {
-    if (!selectedAddr) return;
+    if (!selectedAddr) {
+      Alert.alert("Delivery address required", "Select a delivery address before placing your order.");
+      return;
+    }
+    if (!checkoutItems.length) {
+      Alert.alert("Cart needs refreshing", "No products are available in this delivery-time group. Return to your cart and refresh it.");
+      return;
+    }
     if (selectedAddressDetails && !isProductDeliveryAvailableAtPincode(selectedPincode)) {
       Alert.alert("Service not available", `Products can currently be delivered only to PIN ${PRODUCT_DELIVERY_PINCODE}. The selected address has PIN ${selectedPincode || "not entered"}.`);
       return;
     }
     setLoading(true);
-    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
+      // Haptics are optional UX feedback; unsupported browsers must not block checkout.
+      try { await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch {}
       const order = await api.checkout({
         address_id: selectedAddr,
         payment_method: payment,
         delivery_time_minutes: selectedDeliveryGroup?.delivery_time_minutes,
       });
       await refresh();
-      router.replace(`/orders/${order.id}` as any);
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      try { router.replace(`/orders/${order.id}` as any); } catch {}
+      try { await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); } catch {}
     } catch (e: any) {
       Alert.alert("Checkout Error", e.message || "Failed to place order");
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-    } finally { setLoading(false); }
+      try { await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error); } catch {}
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
