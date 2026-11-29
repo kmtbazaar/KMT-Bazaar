@@ -78,7 +78,19 @@ EMAIL_OTP_EXPIRE_MINUTES = 10
 EMAIL_OTP_RESEND_COOLDOWN_SECONDS = 60
 EMAIL_OTP_MAX_ATTEMPTS = 5
 
-gemini_client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
+GEMINI_HTTP_TIMEOUT_MS = 15000
+GEMINI_HTTP_RETRY_ATTEMPTS = 1
+
+gemini_client = (
+    genai.Client(
+        api_key=GEMINI_API_KEY,
+        http_options=types.HttpOptions(
+            timeout=GEMINI_HTTP_TIMEOUT_MS,
+            retry_options=types.HttpRetryOptions(attempts=GEMINI_HTTP_RETRY_ATTEMPTS),
+        ),
+    )
+    if GEMINI_API_KEY else None
+)
 
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -7394,58 +7406,32 @@ async def ai_chat(req: AIChatRequest):
         last_error = None
 
         for model_name in models_to_try:
-            for attempt in range(2):
-                try:
-                    response = await asyncio.to_thread(
-                        gemini_client.models.generate_content,
-                        model=model_name,
-                        contents=req.message,
-                        config=generation_config,
-                    )
-                    if response is not None and str(getattr(response, "text", "") or "").strip():
-                        logging.info("KMT AI response generated using model=%s", model_name)
-                        break
-                    raise RuntimeError("Gemini returned an empty response")
-                except Exception as model_error:
-                    last_error = model_error
-                    error_message = str(model_error).lower()
-                    error_code = getattr(model_error, "code", None)
-                    if not isinstance(error_code, int):
-                        error_response = getattr(model_error, "response", None)
-                        error_code = getattr(error_response, "status_code", None)
-                    try:
-                        error_code = int(error_code) if error_code is not None else None
-                    except (TypeError, ValueError):
-                        error_code = None
-
-                    transient_5xx = error_code in (500, 502, 503, 504) or any(
-                        marker in error_message
-                        for marker in ("500 internal", "502 bad gateway", "503 service unavailable", "504 gateway")
-                    )
-                    model_unavailable = error_code == 404 or (
-                        "model" in error_message
-                        and ("not found" in error_message or "not supported" in error_message)
-                    )
-                    if transient_5xx and attempt == 0:
-                        delay = 1.5
-                        logging.warning(
-                            "Gemini model %s overloaded (code=%s); retrying once in %.1fs",
-                            model_name, error_code, delay,
-                        )
-                        await asyncio.sleep(delay)
-                        continue
-
-                    logging.warning(
-                        "Gemini model %s failed (code=%s); trying fallback model if available",
-                        model_name, error_code,
-                    )
-                    if not (transient_5xx or model_unavailable) and model_name == models_to_try[-1]:
-                        raise
+            try:
+                response = await asyncio.to_thread(
+                    gemini_client.models.generate_content,
+                    model=model_name,
+                    contents=req.message,
+                    config=generation_config,
+                )
+                if response is not None and str(getattr(response, "text", "") or "").strip():
+                    logging.info("KMT AI response generated using model=%s", model_name)
                     break
-
-            if response is not None and str(getattr(response, "text", "") or "").strip():
-                break
-            response = None
+                raise RuntimeError("Gemini returned an empty response")
+            except Exception as model_error:
+                last_error = model_error
+                error_code = getattr(model_error, "code", None)
+                if not isinstance(error_code, int):
+                    error_response = getattr(model_error, "response", None)
+                    error_code = getattr(error_response, "status_code", None)
+                try:
+                    error_code = int(error_code) if error_code is not None else None
+                except (TypeError, ValueError):
+                    error_code = None
+                logging.warning(
+                    "Gemini model %s failed (code=%s); trying the next configured model",
+                    model_name, error_code,
+                )
+                response = None
 
         if response is None:
             if last_error:

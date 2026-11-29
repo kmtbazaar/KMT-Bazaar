@@ -8,8 +8,8 @@ export const askAI = async (prompt: string) => {
       : "https://kmtbazaar.com";
 
   const controller = new AbortController();
-  // Gemini can retry transient upstream failures internally; allow that work to finish.
-  const timeoutId = setTimeout(() => controller.abort(), 90000);
+  // Backend model requests are bounded and have one explicit fallback attempt.
+  const timeoutId = setTimeout(() => controller.abort(), 60000);
 
   try {
     for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -26,13 +26,6 @@ export const askAI = async (prompt: string) => {
       const raw = await response.text();
       let data: any = null;
       try { data = raw ? JSON.parse(raw) : null; } catch { data = null; }
-
-      // A 503 from Gemini is transient service unavailability, not an invalid API key.
-      // Retry once after a short backoff, within the same overall request deadline.
-      if (response.status === 503 && attempt === 0) {
-        await new Promise((resolve) => setTimeout(resolve, 1200));
-        continue;
-      }
 
       if (!response.ok) {
         throw new Error(

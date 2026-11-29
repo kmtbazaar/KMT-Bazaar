@@ -91,6 +91,8 @@ jobs:
           assert "await _resolve_vendor_item_category(" in source
           assert "def _normalize_product_colors(raw_colors):" in source
           assert "def _normalize_product_color_images" in source
+          assert "GEMINI_HTTP_TIMEOUT_MS = 15000" in source
+          assert "types.HttpRetryOptions(attempts=GEMINI_HTTP_RETRY_ATTEMPTS)" in source
           assert "async def _assert_single_cart_delivery_group(" in source
           assert 'await _assert_single_cart_delivery_group(cart["items"], product)' in source
           assert "remaining_cart_items" in source and "selected_delivery_group" in source
@@ -370,6 +372,28 @@ jobs:
               if len(model_setting.findall(source)) != 1:
                   raise SystemExit("STOP: Could not safely locate GEMINI_MODEL for fallback insertion.")
               source = model_setting.sub(lambda match: match.group(0) + "\n" + candidate_fallback[0], source, count=1)
+
+          client_init_marker = "gemini_client = genai.Client("
+          if candidate_source.count("GEMINI_HTTP_TIMEOUT_MS = 15000") != 1 or candidate_source.count(client_init_marker) != 1:
+              raise SystemExit("STOP: Candidate bounded Gemini client configuration is missing or duplicated; no VPS changes made.")
+          candidate_client_start = candidate_source.index("GEMINI_HTTP_TIMEOUT_MS = 15000")
+          candidate_client_end = candidate_source.index("\n\npwd_context =", candidate_client_start)
+          if candidate_client_end <= candidate_client_start:
+              raise SystemExit("STOP: Could not safely bound candidate Gemini client configuration; no VPS changes made.")
+          live_client_start = source.find("GEMINI_HTTP_TIMEOUT_MS =")
+          if live_client_start < 0:
+              live_client_start = source.find(client_init_marker)
+          if live_client_start < 0 or source.count(client_init_marker) != 1:
+              raise SystemExit("STOP: Could not uniquely locate live Gemini client configuration; no VPS changes made.")
+          live_client_end = source.find("\n\npwd_context =", live_client_start)
+          if live_client_end <= live_client_start:
+              raise SystemExit("STOP: Could not safely bound live Gemini client configuration; no VPS changes made.")
+          source = (
+              source[:live_client_start]
+              + candidate_source[candidate_client_start:candidate_client_end]
+              + source[live_client_end:]
+          )
+          print("BACKEND_GEMINI_BOUNDED_TIMEOUT_CONFIG_MERGED")
 
           def extract_marked_block(candidate, start_marker, end_marker, label):
               if candidate.count(start_marker) != 1 or candidate.count(end_marker) != 1:
@@ -1159,8 +1183,21 @@ jobs:
 
           if ! grep -Fq 'GEMINI_FALLBACK_MODEL' "$TARGET" \
             || ! grep -Fq 'gemini-3.5-flash-lite' "$TARGET" \
+            || ! grep -Fq 'GEMINI_HTTP_TIMEOUT_MS = 15000' "$TARGET" \
+            || ! grep -Fq 'types.HttpRetryOptions(attempts=GEMINI_HTTP_RETRY_ATTEMPTS)' "$TARGET" \
             || ! grep -Fq 'async def ai_chat(req: AIChatRequest):' "$TARGET"; then
             echo "BACKEND_AI_CHAT_FALLBACK_VALIDATION_FAIL"
+            rollback
+            exit 1
+          fi
+          if ! /root/KMT-Bazaar-com/backend/venv/bin/python - <<'PY'
+          from google.genai import types
+          options = types.HttpOptions(timeout=15000, retry_options=types.HttpRetryOptions(attempts=1))
+          assert options.timeout == 15000
+          print("GEMINI_SDK_BOUNDED_RETRY_OPTIONS_VALIDATION_PASS")
+          PY
+          then
+            echo "GEMINI_SDK_BOUNDED_RETRY_OPTIONS_VALIDATION_FAIL"
             rollback
             exit 1
           fi
@@ -1273,7 +1310,7 @@ jobs:
               method="POST",
           )
           try:
-              with urllib.request.urlopen(request, timeout=28) as response:
+              with urllib.request.urlopen(request, timeout=42) as response:
                   payload = json.loads(response.read().decode("utf-8"))
                   if response.status == 200 and str(payload.get("message") or "").strip():
                       print("AI_CHAT_SMOKE_PASS")
