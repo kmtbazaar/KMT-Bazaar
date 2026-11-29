@@ -93,7 +93,8 @@ jobs:
           assert "def _normalize_product_color_images" in source
           assert "async def _assert_single_cart_delivery_group(" in source
           assert 'await _assert_single_cart_delivery_group(cart["items"], product)' in source
-          assert 'await _assert_single_cart_delivery_group(cart["items"])' in source
+          assert "remaining_cart_items" in source and "selected_delivery_group" in source
+          assert 'delivery_time_minutes: Optional[int] = None' in source
           print("CART_DELIVERY_TIME_GROUP_VALIDATION_PASS")
           print("CATEGORY_SPECIFIC_PRODUCT_FIELDS_VALIDATION_PASS")
           assert '@api.get("/orders/{order_id}/invoice-token")' in source
@@ -508,14 +509,7 @@ jobs:
               '        await _assert_single_cart_delivery_group(cart["items"], product)\n        stock = max(0, int(selected_variant.get("stock") or 0)) if selected_variant else max(0, int(product.get("stock") or 0))\n        quantity_of_other_lines = 0',
               "cart quantity delivery-time guard",
           )
-          source = replace_unique_live_anchor(
-              source,
-              '    if not cart["items"]:\n        raise HTTPException(400, "Cart is empty")\n\n    requested_quantities: dict[tuple[str, Optional[str]], int] = {}',
-              '    if not cart["items"]:\n        raise HTTPException(400, "Cart is empty")\n\n    await _assert_single_cart_delivery_group(cart["items"])\n\n    requested_quantities: dict[tuple[str, Optional[str]], int] = {}',
-              "checkout delivery-time guard",
-          )
-
-          if "GOOGLE_CLIENT_ID =" not in source:
+          # Checkout now chooses one delivery group and leaves the other groups in the cart.\n\n          if "GOOGLE_CLIENT_ID =" not in source:
               raise SystemExit("STOP: Existing server.py has no GOOGLE_CLIENT_ID setting; no file changes made.")
 
           # Normalize this one setting only; all other local server changes stay intact.
