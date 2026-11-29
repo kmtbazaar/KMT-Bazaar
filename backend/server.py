@@ -70,6 +70,7 @@ COOKIE_AUTH_ORIGINS = frozenset({
 
 GEMINI_API_KEY = (os.getenv("GEMINI_API_KEY") or "").strip()
 GEMINI_MODEL = (os.getenv("GEMINI_MODEL") or "gemini-3.8-flash").strip() or "gemini-3.8-flash"
+GEMINI_FALLBACK_MODEL = (os.getenv("GEMINI_FALLBACK_MODEL") or "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
 GOOGLE_CLIENT_ID = (os.getenv("GOOGLE_CLIENT_ID") or "").strip()
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "").strip()
 EMAIL_FROM = (os.getenv("EMAIL_FROM") or os.getenv("RESEND_FROM_EMAIL") or "KMT Bazaar <noreply@kmtbazaar.com>").strip()
@@ -532,6 +533,7 @@ class CheckoutIn(BaseModel):
     address_id: str
     payment_method: str  # cod | online
     notes: Optional[str] = ""
+    delivery_time_minutes: Optional[int] = None
 
     @field_validator("payment_method")
     @classmethod
@@ -2509,7 +2511,37 @@ async def checkout(
     if not cart["items"]:
         raise HTTPException(400, "Cart is empty")
 
-    await _assert_single_cart_delivery_group(cart["items"])
+    original_cart_items = list(cart["items"])
+    delivery_groups = await _cart_delivery_groups(original_cart_items)
+    selected_delivery_group = None
+    remaining_cart_items = []
+    if len(delivery_groups) > 1:
+        requested_minutes = data.delivery_time_minutes
+        if requested_minutes is None:
+            requested_minutes = delivery_groups[0]["delivery_time_minutes"]
+        selected_delivery_group = next(
+            (group for group in delivery_groups if group["delivery_time_minutes"] == requested_minutes),
+            None,
+        )
+        if not selected_delivery_group:
+            raise HTTPException(status_code=409, detail="Select one of the available delivery-time groups.")
+        selected_product_ids = set(selected_delivery_group["product_ids"])
+        cart["items"] = [
+            item for item in original_cart_items
+            if str(item.get("product_id") or "") in selected_product_ids
+        ]
+        remaining_cart_items = [
+            item for item in original_cart_items
+            if str(item.get("product_id") or "") not in selected_product_ids
+        ]
+    else:
+        selected_delivery_group = delivery_groups[0] if delivery_groups else None
+        if (
+            data.delivery_time_minutes is not None
+            and selected_delivery_group
+            and data.delivery_time_minutes != selected_delivery_group["delivery_time_minutes"]
+        ):
+            raise HTTPException(status_code=409, detail="The selected delivery-time group is no longer in your cart.")
 
     addr = await db.addresses.find_one(
         {"id": data.address_id, "user_id": current["id"]},
@@ -2615,6 +2647,8 @@ async def checkout(
         "address": addr,
         "customer_location": customer_location,
         "payment_method": data.payment_method,
+        "delivery_time_minutes": selected_delivery_group["delivery_time_minutes"] if selected_delivery_group else None,
+        "delivery_time_label": selected_delivery_group["delivery_time_label"] if selected_delivery_group else None,
         # Online payment is not marked paid until a payment gateway
         # webhook verifies the transaction.
         "payment_status": "pending",
@@ -2660,7 +2694,7 @@ async def checkout(
         {"user_id": current["id"]},
         {
             "$set": {
-                "items": [],
+                "items": remaining_cart_items,
                 "updated_at": now_iso()
             }
         }
@@ -7340,11 +7374,8 @@ async def root():
 @api.post("/ai/chat")
 async def ai_chat(req: AIChatRequest):
     try:
-        if not GEMINI_API_KEY:
-            raise HTTPException(
-                status_code=500,
-                detail="GEMINI_API_KEY not configured"
-            )
+        if not GEMINI_API_KEY or gemini_client is None:
+            raise HTTPException(status_code=503, detail="Gemini AI is not configured on the server")
 
         generation_config = types.GenerateContentConfig(
             system_instruction=(
@@ -7356,56 +7387,77 @@ async def ai_chat(req: AIChatRequest):
                 "Be concise, friendly and useful."
             )
         )
+        models_to_try = list(dict.fromkeys(
+            model for model in (GEMINI_MODEL, GEMINI_FALLBACK_MODEL) if model
+        ))
+        response = None
+        last_error = None
 
-        # Gemini may return transient 5xx errors during service overload.
-        # Retry those failures server-side before showing an unavailable message.
-        for attempt in range(3):
-            try:
-                response = await asyncio.to_thread(
-                    gemini_client.models.generate_content,
-                    model=GEMINI_MODEL,
-                    contents=req.message,
-                    config=generation_config,
-                )
-                break
-            except Exception as retry_error:
-                retry_message = str(retry_error).lower()
-                retry_code = getattr(retry_error, "code", None)
-                if not isinstance(retry_code, int):
-                    retry_response = getattr(retry_error, "response", None)
-                    retry_code = getattr(retry_response, "status_code", None)
+        for model_name in models_to_try:
+            for attempt in range(2):
                 try:
-                    retry_code = int(retry_code) if retry_code is not None else None
-                except (TypeError, ValueError):
-                    retry_code = None
+                    response = await asyncio.to_thread(
+                        gemini_client.models.generate_content,
+                        model=model_name,
+                        contents=req.message,
+                        config=generation_config,
+                    )
+                    if response is not None and str(getattr(response, "text", "") or "").strip():
+                        logging.info("KMT AI response generated using model=%s", model_name)
+                        break
+                    raise RuntimeError("Gemini returned an empty response")
+                except Exception as model_error:
+                    last_error = model_error
+                    error_message = str(model_error).lower()
+                    error_code = getattr(model_error, "code", None)
+                    if not isinstance(error_code, int):
+                        error_response = getattr(model_error, "response", None)
+                        error_code = getattr(error_response, "status_code", None)
+                    try:
+                        error_code = int(error_code) if error_code is not None else None
+                    except (TypeError, ValueError):
+                        error_code = None
 
-                transient_5xx = retry_code in (500, 502, 503, 504) or any(
-                    marker in retry_message
-                    for marker in ("500 internal", "502 bad gateway", "503 service unavailable", "504 gateway")
-                )
-                if not transient_5xx or attempt == 2:
-                    raise
+                    transient_5xx = error_code in (500, 502, 503, 504) or any(
+                        marker in error_message
+                        for marker in ("500 internal", "502 bad gateway", "503 service unavailable", "504 gateway")
+                    )
+                    model_unavailable = error_code == 404 or (
+                        "model" in error_message
+                        and ("not found" in error_message or "not supported" in error_message)
+                    )
+                    if transient_5xx and attempt == 0:
+                        delay = 1.5
+                        logging.warning(
+                            "Gemini model %s overloaded (code=%s); retrying once in %.1fs",
+                            model_name, error_code, delay,
+                        )
+                        await asyncio.sleep(delay)
+                        continue
 
-                delay = 1.5 * (attempt + 1)
-                logging.warning(
-                    "Transient Gemini chat failure (code=%s); retry %s/2 in %.1fs",
-                    retry_code,
-                    attempt + 1,
-                    delay,
-                )
-                await asyncio.sleep(delay)
+                    logging.warning(
+                        "Gemini model %s failed (code=%s); trying fallback model if available",
+                        model_name, error_code,
+                    )
+                    if not (transient_5xx or model_unavailable) and model_name == models_to_try[-1]:
+                        raise
+                    break
 
-        return {
-            "message": response.text or "Sorry, I could not generate a response."
-        }
+            if response is not None and str(getattr(response, "text", "") or "").strip():
+                break
+            response = None
+
+        if response is None:
+            if last_error:
+                raise last_error
+            raise RuntimeError("No configured Gemini chat model returned a response")
+
+        return {"message": str(response.text).strip()}
 
     except HTTPException:
         raise
     except Exception as e:
-        logging.exception("AI chat failed")
-
-        # Translate provider failures into safe, actionable messages without
-        # returning raw SDK internals to customers.
+        logging.exception("AI chat failed after primary/fallback model attempts")
         raw_error = str(e).lower()
         provider_code = getattr(e, "code", None)
         if not isinstance(provider_code, int):
@@ -7420,25 +7472,26 @@ async def ai_chat(req: AIChatRequest):
             detail = "Gemini API key is invalid or blocked. Check GEMINI_API_KEY in the backend environment."
             http_status = 502
         elif provider_code in (401, 403) or ("api key" in raw_error and provider_code == 400):
-            detail = "Gemini rejected this API key or its project permissions. Check the key, API access, and project billing in Google AI Studio."
+            detail = "Gemini rejected this API key or project permissions."
             http_status = 502
         elif provider_code == 402 or any(token in raw_error for token in ("billing", "payment required", "prepay credit")):
-            detail = "Gemini billing is required or the account has no available credit. Check the Google AI Studio billing status."
+            detail = "Gemini billing is required or the account has no available credit."
             http_status = 402
         elif provider_code == 429 or any(token in raw_error for token in ("resource_exhausted", "quota exceeded", "rate limit")):
-            detail = "Gemini API quota or rate limit reached. Check the project's quota and try again later."
+            detail = "Gemini API quota or rate limit reached. Please try again later."
             http_status = 429
         elif provider_code == 404 or ("model" in raw_error and ("not found" in raw_error or "not supported" in raw_error)):
-            detail = f"Gemini model '{GEMINI_MODEL}' is unavailable to this project. Check GEMINI_MODEL or use a model enabled for this API key."
+            detail = "The configured Gemini chat models are unavailable to this API project."
             http_status = 502
         elif provider_code in (500, 502, 503, 504):
-            detail = "Gemini is temporarily unavailable. Please try again shortly."
+            detail = "Gemini is temporarily busy. Please try again in a moment."
             http_status = 503
         else:
-            detail = f"Gemini request failed (provider code {provider_code}). Check the backend logs for the exact cause."
+            detail = f"Gemini request failed (provider code {provider_code}). Please try again."
             http_status = 502
-
         raise HTTPException(status_code=http_status, detail=detail)
+
+
 @api.post("/ai/transcribe")
 async def ai_transcribe(req: AITranscribeRequest):
     """Transcribe short microphone clips with automatic language detection."""
@@ -7594,8 +7647,12 @@ async def _cart_delivery_groups(cart_items, additional_product=None):
         group = groups_by_minutes.setdefault(minutes, {
             "delivery_time_minutes": minutes,
             "delivery_time_label": settings["delivery_time_label"],
+            "product_ids": [],
             "product_names": [],
         })
+        product_id = str(product.get("id") or "").strip()
+        if product_id and product_id not in group["product_ids"]:
+            group["product_ids"].append(product_id)
         product_name = str(product.get("name") or "").strip()
         if product_name and product_name not in group["product_names"]:
             group["product_names"].append(product_name)
@@ -7650,7 +7707,7 @@ async def get_cart_delivery_estimate(current=Depends(get_current_user)):
         if str(item.get("product_id") or "").strip()
     ]
     if not product_ids:
-        return {"items": [], "delivery_time_minutes": 0, "delivery_time_label": "Not available", "is_mixed": False}
+        return {"items": [], "groups": [], "delivery_time_minutes": 0, "delivery_time_label": "Not available", "is_mixed": False}
     products = await db.products.find(
         {"id": {"$in": product_ids}},
         {"_id": 0, "id": 1, "category_id": 1},
@@ -7677,13 +7734,15 @@ async def get_cart_delivery_estimate(current=Depends(get_current_user)):
             "delivery_time_label": settings["delivery_time_label"],
         })
     if not estimates:
-        return {"items": [], "delivery_time_minutes": 0, "delivery_time_label": "Not available", "is_mixed": False}
+        return {"items": [], "groups": [], "delivery_time_minutes": 0, "delivery_time_label": "Not available", "is_mixed": False}
+    groups = await _cart_delivery_groups(cart.get("items", []))
     longest = max(estimates, key=lambda item: item["delivery_time_minutes"])
     return {
         "items": estimates,
+        "groups": groups,
         "delivery_time_minutes": longest["delivery_time_minutes"],
         "delivery_time_label": longest["delivery_time_label"],
-        "is_mixed": len({item["delivery_time_minutes"] for item in estimates}) > 1,
+        "is_mixed": len(groups) > 1,
     }
 
 

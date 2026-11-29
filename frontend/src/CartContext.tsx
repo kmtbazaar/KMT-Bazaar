@@ -6,6 +6,14 @@ import * as Haptics from "expo-haptics";
 import { api } from "./api";
 import { useAuth } from "./AuthContext";
 
+function showCartMessage(title: string, message: string) {
+  if (typeof window !== "undefined" && typeof window.alert === "function") {
+    window.alert(title + "\\n\\n" + message);
+  } else {
+    Alert.alert(title, message);
+  }
+}
+
 const PENDING_CART_ADD_KEY = "kmt_pending_customer_cart_add";
 const PENDING_CART_ADD_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
@@ -123,9 +131,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setPulse((current) => current + 1);
           router.replace("/(tabs)/cart" as any);
         } else if (result.showAddError) {
-          Alert.alert(
+          showCartMessage(
             "Separate orders by delivery time",
-            result.addErrorMessage || "This product could not be added. Please check your cart and place different delivery-time groups as separate orders."
+            result.addErrorMessage || "Place your current delivery-time order first, then add the other product as a separate order."
           );
         }
       } catch (error) {
@@ -262,7 +270,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (error: any) {
       const message = String(error?.message || "");
       const isDeliveryConflict = /separate orders|delivery.time.group/i.test(message);
-      Alert.alert(
+      showCartMessage(
         isDeliveryConflict ? "Separate orders by delivery time" : "Could not add product",
         message || "Please try again."
       );

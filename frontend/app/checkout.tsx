@@ -2,7 +2,7 @@ import { safeGoBack } from "@/src/navigation";
 import { LocalizedText as Text, LocalizedTextInput as TextInput } from "@/src/LocalizedText";
 import React, { useEffect, useState } from "react";
 import { View, StyleSheet, Pressable, ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, TouchableOpacity } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -16,7 +16,27 @@ import { formatRupees } from "@/src/utils/formatRupees";
 
 export default function Checkout() {
   const router = useRouter();
+  const { deliveryGroupMinutes } = useLocalSearchParams<{ deliveryGroupMinutes?: string }>();
   const { cart, refresh } = useCart();
+  const [deliveryEstimate, setDeliveryEstimate] = useState<any>(null);
+  useEffect(() => {
+    api.cartDeliveryEstimate().then(setDeliveryEstimate).catch(() => setDeliveryEstimate(null));
+  }, []);
+  const deliveryGroups = Array.isArray(deliveryEstimate?.groups) ? deliveryEstimate.groups : [];
+  const requestedDeliveryMinutes = Number(deliveryGroupMinutes);
+  const selectedDeliveryGroup =
+    deliveryGroups.find((group: any) => Number(group.delivery_time_minutes) === requestedDeliveryMinutes)
+    || deliveryGroups[0]
+    || null;
+  const selectedProductIds = selectedDeliveryGroup
+    ? new Set((selectedDeliveryGroup.product_ids || []).map((id: any) => String(id)))
+    : null;
+  const checkoutItems = selectedProductIds && cart?.items
+    ? cart.items.filter((item: any) => selectedProductIds.has(String(item.product_id)))
+    : (cart?.items || []);
+  const checkoutSubtotal = checkoutItems.reduce((sum: number, item: any) => sum + Number(item.line_total || 0), 0);
+  const checkoutDeliveryFee = checkoutSubtotal >= 199 || checkoutSubtotal === 0 ? 0 : 25;
+  const checkoutTotal = checkoutSubtotal + checkoutDeliveryFee;
   const [addresses, setAddresses] = useState<any[]>([]);
   const [selectedAddr, setSelectedAddr] = useState<string | null>(null);
   const [payment, setPayment] = useState<"cod" | "online">("cod");
@@ -335,7 +355,11 @@ export default function Checkout() {
     setLoading(true);
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
-      const order = await api.checkout({ address_id: selectedAddr, payment_method: payment });
+      const order = await api.checkout({
+        address_id: selectedAddr,
+        payment_method: payment,
+        delivery_time_minutes: selectedDeliveryGroup?.delivery_time_minutes,
+      });
       await refresh();
       router.replace(`/orders/${order.id}` as any);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -450,6 +474,18 @@ export default function Checkout() {
             </View>
           )}
 
+          {deliveryGroups.length > 1 ? (
+            <View style={s.orderGroupNotice} testID="checkout-delivery-group-notice">
+              <MaterialCommunityIcons name="information-outline" size={20} color={COLORS.brand} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.orderGroupNoticeTitle}>Separate delivery-time order</Text>
+                <Text style={s.orderGroupNoticeText}>
+                  {"This order includes " + (selectedDeliveryGroup?.delivery_time_label || "one delivery group") + " products only. Other timing groups stay in your cart for the next order."}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+
           <Text style={s.section}>Payment Method</Text>
           <Pressable testID="payment-cod" onPress={() => setPayment("cod")} style={[s.pay, payment === "cod" && s.payActive]}>
             <MaterialCommunityIcons name={payment === "cod" ? "radiobox-marked" : "radiobox-blank"} size={20} color={COLORS.brand} />
@@ -470,10 +506,10 @@ export default function Checkout() {
 
           <Text style={s.section}>Order Summary</Text>
           <View style={s.summary}>
-            <Row l="Subtotal" v={formatRupees(cart?.subtotal || 0)} />
-            <Row l="Delivery" v={cart?.delivery_fee ? formatRupees(cart.delivery_fee) : "FREE"} />
+            <Row l="Subtotal" v={formatRupees(checkoutSubtotal)} />
+            <Row l="Delivery" v={checkoutDeliveryFee ? formatRupees(checkoutDeliveryFee) : "FREE"} />
             <View style={s.divider} />
-            <Row l="Total" v={formatRupees(cart?.total || 0)} bold />
+            <Row l="Total" v={formatRupees(checkoutTotal)} bold />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -482,7 +518,9 @@ export default function Checkout() {
           <LinearGradient colors={[COLORS.accent, COLORS.accentDark]} style={[s.placeBtn, (!selectedAddr || loading || showForm || selectedAddressUnavailable) && { opacity: 0.6 }]}>
             {loading ? <ActivityIndicator color="#fff" /> : (
               <>
-                <Text style={s.placeText}>Place Order · {formatRupees(cart?.total || 0)}</Text>
+                <Text style={s.placeText}>
+                  {"Place " + (selectedDeliveryGroup?.delivery_time_label ? selectedDeliveryGroup.delivery_time_label + " " : "") + "Order · " + formatRupees(checkoutTotal)}
+                </Text>
                 <MaterialCommunityIcons name="arrow-right" color="#fff" size={20} />
               </>
             )}
@@ -535,6 +573,9 @@ const s = StyleSheet.create({
   payTitle: { fontWeight: "700", color: COLORS.text },
   paySub: { color: COLORS.textMuted, fontSize: 12, marginTop: 2 },
   summary: { padding: 12, borderRadius: RADIUS.md, backgroundColor: COLORS.surfaceSecondary, borderWidth: 1, borderColor: COLORS.border },
+  orderGroupNotice: { flexDirection: "row", alignItems: "flex-start", gap: 9, backgroundColor: COLORS.brandLight, padding: 12, borderRadius: RADIUS.md, marginBottom: SPACING.md },
+  orderGroupNoticeTitle: { color: COLORS.brandDark, fontWeight: "800", fontSize: 13, marginBottom: 3 },
+  orderGroupNoticeText: { color: COLORS.brandDark, fontSize: 12, lineHeight: 17 },
   divider: { height: 1, backgroundColor: COLORS.border, marginVertical: 6 },
   bar: { position: "absolute", left: 0, right: 0, bottom: 0, padding: SPACING.md, paddingBottom: 24, backgroundColor: "#fff", borderTopWidth: 1, borderColor: COLORS.border },
   placeBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: 14, borderRadius: RADIUS.pill, gap: 8 },

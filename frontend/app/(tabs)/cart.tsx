@@ -1,5 +1,5 @@
 import { LocalizedText as Text } from "@/src/LocalizedText";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { View, StyleSheet, Pressable, ScrollView, ActivityIndicator } from "react-native";
 import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -22,6 +22,7 @@ export default function Cart() {
   const [busy, setBusy] = useState(false);
   const [selectedAddress, setSelectedAddress] = useState<any>(null);
   const [deliveryEstimate, setDeliveryEstimate] = useState<any>(null);
+  const [selectedDeliveryMinutes, setSelectedDeliveryMinutes] = useState<number | null>(null);
 
   // Fetch cart & selected delivery address when screen gets focus
   useFocusEffect(
@@ -86,15 +87,36 @@ export default function Cart() {
 
   const selectedPincode = String(selectedAddress?.pincode || "").replace(/\D/g, "");
   const deliveryUnavailable = Boolean(selectedAddress) && !isProductDeliveryAvailableAtPincode(selectedPincode);
-  const deliveryGroupLabels = Array.from(new Set(
-    (deliveryEstimate?.items || [])
-      .map((item: any) => String(item.delivery_time_label || "").trim())
-      .filter(Boolean)
-  ));
+  const deliveryGroups = Array.isArray(deliveryEstimate?.groups) ? deliveryEstimate.groups : [];
+  useEffect(() => {
+    if (!deliveryGroups.length) {
+      setSelectedDeliveryMinutes(null);
+      return;
+    }
+    setSelectedDeliveryMinutes((current) =>
+      deliveryGroups.some((group: any) => Number(group.delivery_time_minutes) === current)
+        ? current
+        : Number(deliveryGroups[0].delivery_time_minutes)
+    );
+  }, [deliveryEstimate?.groups]);
+  const selectedDeliveryGroup =
+    deliveryGroups.find((group: any) => Number(group.delivery_time_minutes) === selectedDeliveryMinutes)
+    || deliveryGroups[0]
+    || null;
+  const selectedProductIds = selectedDeliveryGroup
+    ? new Set((selectedDeliveryGroup.product_ids || []).map((id: any) => String(id)))
+    : null;
+  const visibleCartItems = selectedProductIds
+    ? (cart?.items || []).filter((item: any) => selectedProductIds.has(String(item.product_id)))
+    : (cart?.items || []);
+  const visibleItemCount = visibleCartItems.reduce((sum: number, item: any) => sum + Number(item.quantity || 0), 0);
+  const visibleSubtotal = visibleCartItems.reduce((sum: number, item: any) => sum + Number(item.line_total || 0), 0);
+  const visibleDeliveryFee = visibleSubtotal >= 199 || visibleSubtotal === 0 ? 0 : 25;
+  const visibleTotal = visibleSubtotal + visibleDeliveryFee;
 
   return (
     <SafeAreaView style={s.root} edges={["top"]} testID="cart-screen">
-      <Text style={s.title}>My Cart ({cart.item_count})</Text>
+      <Text style={s.title}>My Cart ({visibleItemCount})</Text>
 
       {/* 📍 Active Address Header Bar */}
       <View style={s.addressCard}>
@@ -117,7 +139,36 @@ export default function Cart() {
       </View>
 
       <ScrollView contentContainerStyle={{ padding: SPACING.lg, paddingBottom: 200 }} showsVerticalScrollIndicator={false}>
-        {cart.items.map((it: any) => (
+        {deliveryGroups.length > 1 ? (
+          <View style={s.deliveryGroupSelector} testID="cart-delivery-group-selector">
+            <Text style={s.deliveryGroupTitle}>Place separate orders by delivery time</Text>
+            <Text style={s.deliveryGroupHint}>Choose one group for this order. Other delivery groups stay in your cart for their own orders.</Text>
+            <View style={s.deliveryGroupButtons}>
+              {deliveryGroups.map((group: any) => {
+                const active = Number(group.delivery_time_minutes) === Number(selectedDeliveryGroup?.delivery_time_minutes);
+                return (
+                  <Pressable
+                    key={group.delivery_time_minutes}
+                    testID={"cart-delivery-group-" + group.delivery_time_minutes}
+                    onPress={() => setSelectedDeliveryMinutes(Number(group.delivery_time_minutes))}
+                    style={[s.deliveryGroupButton, active && s.deliveryGroupButtonActive]}
+                  >
+                    <Text style={[s.deliveryGroupButtonText, active && s.deliveryGroupButtonTextActive]}>
+                      {group.delivery_time_label}
+                    </Text>
+                    <Text style={[s.deliveryGroupCount, active && s.deliveryGroupButtonTextActive]}>
+                      {String(group.product_ids?.length || 0) + " products"}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Text style={s.deliveryGroupSelected}>
+              {"This order: " + (selectedDeliveryGroup?.delivery_time_label || "Select a delivery time")}
+            </Text>
+          </View>
+        ) : null}
+        {visibleCartItems.map((it: any) => (
           <View key={`${it.product_id}:${it.variant || "default"}:${it.color || "default"}`} style={s.itemCard} testID={`cart-item-${it.product_id}-${it.variant || "default"}-${it.color || "default"}`}>
             <Image source={{ uri: it.image }} style={s.itemImg} contentFit="contain" />
             <View style={{ flex: 1 }}>
@@ -146,10 +197,10 @@ export default function Cart() {
 
         <View style={s.bill} testID="cart-bill">
           <Text style={s.billTitle}>Bill Details</Text>
-          <Row label="Item total" value={formatRupees(cart.subtotal)} />
-          <Row label="Delivery fee" value={cart.delivery_fee ? formatRupees(cart.delivery_fee) : "FREE"} valueColor={cart.delivery_fee ? undefined : COLORS.success} />
+          <Row label="Item total" value={formatRupees(visibleSubtotal)} />
+          <Row label="Delivery fee" value={visibleDeliveryFee ? formatRupees(visibleDeliveryFee) : "FREE"} valueColor={visibleDeliveryFee ? undefined : COLORS.success} />
           <View style={s.dash} />
-          <Row label="To Pay" value={formatRupees(cart.total)} bold />
+          <Row label="To Pay" value={formatRupees(visibleTotal)} bold />
         </View>
 
         <View style={[s.promise, deliveryUnavailable && s.promiseUnavailable]}>
@@ -161,19 +212,23 @@ export default function Cart() {
                 ? `Service not available at PIN ${selectedPincode || "not entered"}. Products can be delivered only to PIN ${PRODUCT_DELIVERY_PINCODE}.`
                 : `Product delivery is available at PIN ${PRODUCT_DELIVERY_PINCODE}.`}
           </Text>
-          {deliveryEstimate?.delivery_time_label ? (
+          {selectedDeliveryGroup?.delivery_time_label ? (
             <Text style={s.promiseEstimate} testID="cart-delivery-estimate">
-              {(deliveryEstimate.is_mixed ? "Longest estimated delivery: " : "Estimated delivery: ") + deliveryEstimate.delivery_time_label}
+              {"Estimated delivery: " + selectedDeliveryGroup.delivery_time_label}
+            </Text>
+          ) : deliveryEstimate?.delivery_time_label ? (
+            <Text style={s.promiseEstimate} testID="cart-delivery-estimate">
+              {"Estimated delivery: " + deliveryEstimate.delivery_time_label}
             </Text>
           ) : null}
         </View>
-        {deliveryEstimate?.is_mixed ? (
+        {deliveryGroups.length > 1 ? (
           <View style={s.deliveryConflict} testID="cart-delivery-conflict">
-            <MaterialCommunityIcons name="alert-circle-outline" size={22} color="#B45309" />
+            <MaterialCommunityIcons name="information-outline" size={22} color="#B45309" />
             <View style={{ flex: 1 }}>
-              <Text style={s.deliveryConflictTitle}>Separate orders required</Text>
+              <Text style={s.deliveryConflictTitle}>Orders will be placed separately</Text>
               <Text style={s.deliveryConflictText}>
-                {"This cart contains " + deliveryGroupLabels.join(", ") + " items. Remove items from the other delivery-time groups to place an order. Each order can contain only one delivery time."}
+                {"Your cart has " + deliveryGroups.map((group: any) => group.delivery_time_label).join(", ") + " items. Place one group now; the other group remains in your cart for the next order."}
               </Text>
             </View>
           </View>
@@ -186,11 +241,18 @@ export default function Cart() {
           <Text style={s.checkoutTotal}>{formatRupees(cart.total)}</Text>
           <Text style={s.checkoutSub}>Total · {cart.item_count} items</Text>
         </View>
-        <Pressable testID="proceed-to-checkout" onPress={() => router.push("/checkout" as any)} style={{ flex: 1, marginLeft: 12 }} disabled={busy || deliveryUnavailable || Boolean(deliveryEstimate?.is_mixed)}>
-          <LinearGradient colors={[COLORS.accent, COLORS.accentDark]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.checkoutBtn, (deliveryUnavailable || deliveryEstimate?.is_mixed) && { opacity: 0.5 }]}>
+        <Pressable testID="proceed-to-checkout" onPress={() => router.push({
+          pathname: "/checkout",
+          params: selectedDeliveryGroup ? { deliveryGroupMinutes: String(selectedDeliveryGroup.delivery_time_minutes) } : {},
+        } as any)} style={{ flex: 1, marginLeft: 12 }} disabled={busy || deliveryUnavailable || !visibleCartItems.length}>
+          <LinearGradient colors={[COLORS.accent, COLORS.accentDark]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.checkoutBtn, (deliveryUnavailable || !visibleCartItems.length) && { opacity: 0.5 }]}>
             {busy ? <ActivityIndicator color="#fff" /> : (
               <>
-                <Text style={s.checkoutBtnText}>Proceed to Checkout</Text>
+                <Text style={s.checkoutBtnText}>
+                  {selectedDeliveryGroup?.delivery_time_label
+                    ? "Place " + selectedDeliveryGroup.delivery_time_label + " Order"
+                    : "Proceed to Checkout"}
+                </Text>
                 <MaterialCommunityIcons name="arrow-right" color="#fff" size={20} />
               </>
             )}
@@ -232,6 +294,16 @@ const s = StyleSheet.create({
   itemName: { fontWeight: "700", color: COLORS.text, fontSize: 14 },
   itemUnit: { color: COLORS.textMuted, fontSize: 12, marginTop: 2 },
   itemDelivery: { color: COLORS.brand, fontSize: 11, fontWeight: "700", marginTop: 3 },
+  deliveryGroupSelector: { backgroundColor: "#fff", padding: 13, borderRadius: RADIUS.md, marginBottom: SPACING.md, borderWidth: 1, borderColor: COLORS.border },
+  deliveryGroupTitle: { color: COLORS.text, fontSize: 14, fontWeight: "800" },
+  deliveryGroupHint: { color: COLORS.textSecondary, fontSize: 12, lineHeight: 17, marginTop: 4 },
+  deliveryGroupButtons: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
+  deliveryGroupButton: { borderWidth: 1, borderColor: COLORS.border, borderRadius: RADIUS.md, paddingVertical: 9, paddingHorizontal: 12, minWidth: 95 },
+  deliveryGroupButtonActive: { backgroundColor: COLORS.brand, borderColor: COLORS.brand },
+  deliveryGroupButtonText: { color: COLORS.text, fontSize: 12, fontWeight: "800" },
+  deliveryGroupCount: { color: COLORS.textMuted, fontSize: 10, marginTop: 2 },
+  deliveryGroupButtonTextActive: { color: "#fff" },
+  deliveryGroupSelected: { color: COLORS.brand, fontSize: 12, fontWeight: "800", marginTop: 9 },
   promiseEstimate: { color: COLORS.brand, fontSize: 12, fontWeight: "800", marginTop: 6 },
   deliveryConflict: { flexDirection: "row", alignItems: "flex-start", gap: 9, padding: 12, marginTop: 10, backgroundColor: "#FFFBEB", borderWidth: 1, borderColor: "#FCD34D", borderRadius: RADIUS.md },
   deliveryConflictTitle: { color: "#92400E", fontWeight: "800", fontSize: 13, marginBottom: 3 },

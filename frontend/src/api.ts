@@ -903,6 +903,7 @@ export const api = {
       address_id: string;
       payment_method: string;
       notes?: string;
+      delivery_time_minutes?: number;
     }
   ) =>
     apiFetch<any>("/orders/checkout", {

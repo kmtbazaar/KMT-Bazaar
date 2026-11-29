@@ -328,6 +328,45 @@ jobs:
           for function_name in ("vendor_list_services", "vendor_create_service", "vendor_update_service", "vendor_delete_service"):
               source = replace_function_body(source, candidate_source, function_name)
 
+          def replace_plain_async_function(live_source, candidate, function_name):
+              def bounds(text):
+                  marker = f"async def {function_name}("
+                  start = text.find(marker)
+                  if start < 0 or text.find(marker, start + len(marker)) >= 0:
+                      raise SystemExit(f"STOP: Could not uniquely locate {function_name}; no VPS changes made.")
+                  route_end = text.find("\\n@api.", start + len(marker))
+                  end = route_end if route_end >= 0 else len(text)
+                  return start, end
+              live_start, live_end = bounds(live_source)
+              candidate_start, candidate_end = bounds(candidate)
+              return live_source[:live_start] + candidate[candidate_start:candidate_end] + live_source[live_end:]
+
+          for function_name in ("checkout", "ai_chat", "_cart_delivery_groups", "get_cart_delivery_estimate"):
+              source = replace_plain_async_function(source, candidate_source, function_name)
+
+          checkout_model_marker = "class CheckoutIn(BaseModel):"
+          support_marker = "# KMT_SUPPORT_REQUEST_MODEL_BEGIN"
+          if source.count(checkout_model_marker) != 1 or candidate_source.count(checkout_model_marker) != 1:
+              raise SystemExit("STOP: Could not uniquely locate CheckoutIn model; no VPS changes made.")
+          live_model_start = source.index(checkout_model_marker)
+          live_model_end = source.index(support_marker, live_model_start)
+          candidate_model_start = candidate_source.index(checkout_model_marker)
+          candidate_model_end = candidate_source.index(support_marker, candidate_model_start)
+          source = source[:live_model_start] + candidate_source[candidate_model_start:candidate_model_end] + source[live_model_end:]
+
+          fallback_setting = re.compile(r"^GEMINI_FALLBACK_MODEL\\s*=.*$", re.M)
+          candidate_fallback = fallback_setting.findall(candidate_source)
+          live_fallback = fallback_setting.findall(source)
+          if len(candidate_fallback) != 1 or len(live_fallback) > 1:
+              raise SystemExit("STOP: Could not safely synchronize GEMINI_FALLBACK_MODEL; no VPS changes made.")
+          if live_fallback:
+              source = fallback_setting.sub(candidate_fallback[0], source, count=1)
+          else:
+              model_setting = re.compile(r"^GEMINI_MODEL\\s*=.*$", re.M)
+              if len(model_setting.findall(source)) != 1:
+                  raise SystemExit("STOP: Could not safely locate GEMINI_MODEL for fallback insertion.")
+              source = model_setting.sub(lambda match: match.group(0) + "\\n" + candidate_fallback[0], source, count=1)
+
           def extract_marked_block(candidate, start_marker, end_marker, label):
               if candidate.count(start_marker) != 1 or candidate.count(end_marker) != 1:
                   raise SystemExit(f"STOP: Candidate {label} markers are missing or duplicated; no VPS changes made.")
@@ -1093,12 +1132,23 @@ jobs:
           if ! grep -Fq 'async def _cart_delivery_groups(cart_items, additional_product=None):' "$TARGET" \
             || ! grep -Fq 'async def _assert_single_cart_delivery_group(' "$TARGET" \
             || ! grep -Fq 'await _assert_single_cart_delivery_group(cart["items"], product)' "$TARGET" \
-            || ! grep -Fq 'await _assert_single_cart_delivery_group(cart["items"])' "$TARGET"; then
+            || ! grep -Fq 'delivery_time_minutes: Optional[int] = None' "$TARGET" \
+            || ! grep -Fq 'remaining_cart_items' "$TARGET" \
+            || ! grep -Fq 'product_ids' "$TARGET"; then
             echo "BACKEND_CART_DELIVERY_TIME_GROUP_PATCH_MISSING"
             rollback
             exit 1
           fi
           echo "BACKEND_CART_DELIVERY_TIME_GROUP_VALIDATION_PASS"
+
+          if ! grep -Fq 'GEMINI_FALLBACK_MODEL' "$TARGET" \
+            || ! grep -Fq 'gemini-3.5-flash-lite' "$TARGET" \
+            || ! grep -Fq 'async def ai_chat(req: AIChatRequest):' "$TARGET"; then
+            echo "BACKEND_AI_CHAT_FALLBACK_VALIDATION_FAIL"
+            rollback
+            exit 1
+          fi
+          echo "BACKEND_AI_CHAT_FALLBACK_VALIDATION_PASS"
 
           if ! grep -Fq 'delivery_pincode != PRODUCT_DELIVERY_PINCODE' "$TARGET" \
             || ! grep -Fq 'PRODUCT_DELIVERY_STATE = "Jharkhand"' "$TARGET" \
