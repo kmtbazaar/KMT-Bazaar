@@ -350,7 +350,7 @@ jobs:
               raise SystemExit("STOP: Could not uniquely locate CheckoutIn model; no VPS changes made.")
           live_model_start = source.index(checkout_model_marker)
           candidate_model_start = candidate_source.index(checkout_model_marker)
-          live_next_class = source.find("\\nclass ", live_model_start + len(checkout_model_marker))
+          live_next_class = source.find("\nclass SupportRequestIn(", live_model_start + len(checkout_model_marker))
           candidate_support_marker = "# KMT_SUPPORT_REQUEST_MODEL_BEGIN"
           if live_next_class < 0 or candidate_source.count(candidate_support_marker) != 1:
               raise SystemExit("STOP: Could not safely bound CheckoutIn model; no VPS changes made.")
