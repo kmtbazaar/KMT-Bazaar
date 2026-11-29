@@ -494,24 +494,41 @@ jobs:
                   raise SystemExit("STOP: Could not uniquely locate live cart delivery estimate route; no VPS changes made.")
               source = source.replace(helper_end_marker, helper_block + "\n\n" + helper_end_marker, 1)
 
-          def replace_unique_live_anchor(live_source, old_text, new_text, label):
-              count = live_source.count(old_text)
+          def ensure_route_guard(live_source, function_name, old_text, new_text, guard_text, label):
+              marker = f"async def {function_name}("
+              start = live_source.find(marker)
+              if start < 0 or live_source.find(marker, start + len(marker)) >= 0:
+                  raise SystemExit(f"STOP: Could not uniquely locate {function_name}; no VPS changes made.")
+              route_end = live_source.find("\n@api.", start + len(marker))
+              end = route_end if route_end >= 0 else len(live_source)
+              block = live_source[start:end]
+              if guard_text in block:
+                  print(label.upper().replace(" ", "_") + "=ALREADY_PRESENT")
+                  return live_source
+              count = block.count(old_text)
               if count != 1:
-                  raise SystemExit(f"STOP: Expected one live {label} anchor, found {count}; no VPS changes made.")
-              return live_source.replace(old_text, new_text, 1)
+                  raise SystemExit(f"STOP: Expected one {label} anchor in {function_name}, found {count}; no VPS changes made.")
+              updated_block = block.replace(old_text, new_text, 1)
+              print(label.upper().replace(" ", "_") + "=INSERTED")
+              return live_source[:start] + updated_block + live_source[end:]
 
-          source = replace_unique_live_anchor(
+          source = ensure_route_guard(
               source,
+              "add_to_cart",
               '    cart = await get_cart_doc(current["id"])\n    matching_quantity = 0',
               '    cart = await get_cart_doc(current["id"])\n    await _assert_single_cart_delivery_group(cart["items"], product)\n    matching_quantity = 0',
+              'await _assert_single_cart_delivery_group(cart["items"], product)',
               "cart add delivery-time guard",
           )
-          source = replace_unique_live_anchor(
+          source = ensure_route_guard(
               source,
+              "update_cart",
               '        stock = max(0, int(selected_variant.get("stock") or 0)) if selected_variant else max(0, int(product.get("stock") or 0))\n        quantity_of_other_lines = 0',
               '        await _assert_single_cart_delivery_group(cart["items"], product)\n        stock = max(0, int(selected_variant.get("stock") or 0)) if selected_variant else max(0, int(product.get("stock") or 0))\n        quantity_of_other_lines = 0',
+              'await _assert_single_cart_delivery_group(cart["items"], product)',
               "cart quantity delivery-time guard",
           )
+
           # Checkout now chooses one delivery group and leaves the other groups in the cart.
 
           if "GOOGLE_CLIENT_ID =" not in source:
