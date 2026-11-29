@@ -671,7 +671,7 @@ jobs:
           const backend = fs.readFileSync("../backend/server.py", "utf8");
           assert.ok(api.includes('PRODUCT_DELIVERY_STATE = "Jharkhand"') && api.includes('PRODUCT_DELIVERY_PINCODE = "815352"'), "Product delivery state/PIN must be Jharkhand/815352");
           assert.ok(api.includes("normalizeProductDeliveryAddress") && cart.includes("normalizeProductDeliveryAddress"), "Cached and fetched addresses must use the canonical state/PIN");
-          assert.ok(cart.includes("isProductDeliveryAvailableAtPincode") && cart.includes("disabled={busy || deliveryUnavailable}"), "Cart must block non-serviceable PIN codes");
+          assert.ok(cart.includes("isProductDeliveryAvailableAtPincode") && cart.includes("disabled={busy || deliveryUnavailable || Boolean(deliveryEstimate?.is_mixed)}"), "Cart must block non-serviceable PIN codes and mixed delivery-time orders");
           assert.ok(checkout.includes("selectedAddressUnavailable") && checkout.includes("delivery-availability"), "Checkout must display and enforce selected PIN serviceability");
           assert.ok(addresses.includes("PRODUCT_DELIVERY_MAP_CENTER") && !addresses.includes("25.5941"), "Address map must not fall back to Patna");
           assert.ok(addresses.includes('value={PRODUCT_DELIVERY_STATE} editable={false}') && addresses.includes('value={PRODUCT_DELIVERY_PINCODE} editable={false}'), "Address form state/PIN must be fixed");
