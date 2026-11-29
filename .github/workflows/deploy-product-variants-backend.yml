@@ -436,6 +436,46 @@ jobs:
           else:
               raise SystemExit("STOP: Existing Karmatar weather route markers are inconsistent; no VPS changes made.")
 
+          # Synchronize delivery-time cart grouping helpers and guards into the VPS-only live source.
+          helper_start_marker = "async def _cart_delivery_groups(cart_items, additional_product=None):"
+          helper_end_marker = '@api.get("/cart/delivery-estimate")'
+          if "async def _assert_single_cart_delivery_group(" not in source:
+              if candidate_source.count(helper_start_marker) != 1 or candidate_source.count(helper_end_marker) != 1:
+                  raise SystemExit("STOP: Candidate delivery-time cart helpers are missing or duplicated; no VPS changes made.")
+              helper_start = candidate_source.index(helper_start_marker)
+              helper_end = candidate_source.index(helper_end_marker, helper_start)
+              if helper_end <= helper_start:
+                  raise SystemExit("STOP: Candidate delivery-time cart helper boundaries are invalid; no VPS changes made.")
+              helper_block = candidate_source[helper_start:helper_end].rstrip()
+              if source.count(helper_end_marker) != 1:
+                  raise SystemExit("STOP: Could not uniquely locate live cart delivery estimate route; no VPS changes made.")
+              source = source.replace(helper_end_marker, helper_block + "\n\n" + helper_end_marker, 1)
+
+          def replace_unique_live_anchor(live_source, old_text, new_text, label):
+              count = live_source.count(old_text)
+              if count != 1:
+                  raise SystemExit(f"STOP: Expected one live {label} anchor, found {count}; no VPS changes made.")
+              return live_source.replace(old_text, new_text, 1)
+
+          source = replace_unique_live_anchor(
+              source,
+              '    cart = await get_cart_doc(current["id"])\n    matching_quantity = 0',
+              '    cart = await get_cart_doc(current["id"])\n    await _assert_single_cart_delivery_group(cart["items"], product)\n    matching_quantity = 0',
+              "cart add delivery-time guard",
+          )
+          source = replace_unique_live_anchor(
+              source,
+              '        stock = max(0, int(selected_variant.get("stock") or 0)) if selected_variant else max(0, int(product.get("stock") or 0))\n        quantity_of_other_lines = 0',
+              '        await _assert_single_cart_delivery_group(cart["items"], product)\n        stock = max(0, int(selected_variant.get("stock") or 0)) if selected_variant else max(0, int(product.get("stock") or 0))\n        quantity_of_other_lines = 0',
+              "cart quantity delivery-time guard",
+          )
+          source = replace_unique_live_anchor(
+              source,
+              '    if not cart["items"]:\n        raise HTTPException(400, "Cart is empty")\n\n    requested_quantities: dict[tuple[str, Optional[str]], int] = {}',
+              '    if not cart["items"]:\n        raise HTTPException(400, "Cart is empty")\n\n    await _assert_single_cart_delivery_group(cart["items"])\n\n    requested_quantities: dict[tuple[str, Optional[str]], int] = {}',
+              "checkout delivery-time guard",
+          )
+
           if "GOOGLE_CLIENT_ID =" not in source:
               raise SystemExit("STOP: Existing server.py has no GOOGLE_CLIENT_ID setting; no file changes made.")
 
@@ -1049,6 +1089,16 @@ jobs:
             exit 1
           fi
           echo "BACKEND_SIZE_SPECIFIC_COLOUR_VALIDATION_PATCH_PASS"
+
+          if ! grep -Fq 'async def _cart_delivery_groups(cart_items, additional_product=None):' "$TARGET" \
+            || ! grep -Fq 'async def _assert_single_cart_delivery_group(' "$TARGET" \
+            || ! grep -Fq 'await _assert_single_cart_delivery_group(cart["items"], product)' "$TARGET" \
+            || ! grep -Fq 'await _assert_single_cart_delivery_group(cart["items"])' "$TARGET"; then
+            echo "BACKEND_CART_DELIVERY_TIME_GROUP_PATCH_MISSING"
+            rollback
+            exit 1
+          fi
+          echo "BACKEND_CART_DELIVERY_TIME_GROUP_VALIDATION_PASS"
 
           if ! grep -Fq 'delivery_pincode != PRODUCT_DELIVERY_PINCODE' "$TARGET" \
             || ! grep -Fq 'PRODUCT_DELIVERY_STATE = "Jharkhand"' "$TARGET" \
