@@ -245,6 +245,8 @@ jobs:
           assert.ok(cart.includes("formatRupees(visibleTotal)") && cart.includes("visibleItemCount} items"), "Cart footer must show only the selected delivery-time group's amount and item count.");
           assert.ok(checkout.includes("try { await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch {}") && checkout.includes("const order = await api.checkout("), "Checkout must continue to the order API even when browser haptics are unsupported.");
           assert.ok(checkout.includes("if (!checkoutItems.length)") && checkout.includes("delivery_time_minutes: selectedDeliveryGroup?.delivery_time_minutes"), "Checkout must validate the selected delivery group and send its exact timing to the backend.");
+          assert.ok(checkout.includes("try { await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch {}"), "Unsupported web haptics must not block the order API call.");
+          assert.ok(aiService.includes("/api/ai/chat") && aiService.includes("controller.abort(), 60000") && !aiService.includes("response.status === 503 && attempt === 0"), "AI chat client must use the backend endpoint, a bounded request timeout, and avoid duplicate client-side retry loops.");
           assert.ok(adminOrders.includes("formatRupees(item.total)") && adminOrderDetail.includes("formatRupees(order.total ?? 0)") && vendorOrders.includes("return formatRupees(value)"), "Admin and vendor order totals must use grouped rupee formatting.");
           assert.ok(tabsLayout.includes('const isMobileTabBar = Platform.OS !== "web" || width <= 1024;') && tabsLayout.includes("const insets = useSafeAreaInsets();") && tabsLayout.includes('bottom: isMobileTabBar && Platform.OS === "web" ? -28 : -18') && tabsLayout.includes("height: isMobileTabBar ? 92 + insets.bottom : 82") && tabsLayout.includes("paddingBottom: isMobileTabBar ? insets.bottom + 8 : 0") && tabsLayout.includes("tabBarItemStyle: {") && tabsLayout.includes("flex: 1") && tabsLayout.includes("minWidth: 0") && tabsLayout.includes('justifyContent: isMobileTabBar ? "flex-end" : "center"') && tabsLayout.includes("paddingBottom: 0"), "Mobile customer taskbar items must use equal-width slots, zero bottom offset, and the device safe-area inset.");
           assert.ok(backend.includes("MAX_UPLOAD_BYTES = 10 * 1024 * 1024") && backend.includes("PRODUCT_IMAGE_MAX_BYTES = 240 * 1024") && backend.includes("_encode_product_webp(image)"), "Backend must accept product-photo originals up to 10 MB and store them as WebP at or below 240 KB.");
@@ -367,6 +369,7 @@ jobs:
           const backend = fs.readFileSync("../backend/server.py", "utf8");
           const cartContext = fs.readFileSync("src/CartContext.tsx", "utf8");
           const cartScreen = fs.readFileSync("app/(tabs)/cart.tsx", "utf8");
+          const aiService = fs.readFileSync("services/ai.ts", "utf8");
           const checkout = fs.readFileSync("app/checkout.tsx", "utf8");
 
           for (const label of ["RAM / Storage", "Clothing size", "Shoe size (UK)", "Pack size / Weight / Volume", "Portion / Serving", "Pack size / Strength"]) {
