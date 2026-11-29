@@ -13,6 +13,7 @@ interface CustomerCartLoadResult {
   cart: any | null;
   redirectToCart: boolean;
   showAddError: boolean;
+  addErrorMessage?: string;
 }
 
 interface CartCtx {
@@ -98,7 +99,12 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 await AsyncStorage.removeItem(PENDING_CART_ADD_KEY);
                 console.warn("[cart] Pending guest item could not be added:", error);
                 const currentCart = await api.cart().catch(() => null);
-                return { cart: currentCart, redirectToCart: false, showAddError: true };
+                return {
+                  cart: currentCart,
+                  redirectToCart: false,
+                  showAddError: true,
+                  addErrorMessage: String((error as any)?.message || ""),
+                };
               }
             }
           }
@@ -118,8 +124,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           router.replace("/(tabs)/cart" as any);
         } else if (result.showAddError) {
           Alert.alert(
-            "Product could not be added",
-            "We couldn't confirm that the product was added. Please check your cart before trying again."
+            "Separate orders by delivery time",
+            result.addErrorMessage || "This product could not be added. Please check your cart and place different delivery-time groups as separate orders."
           );
         }
       } catch (error) {
@@ -247,15 +253,30 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error("Please use a customer account to add products to the cart.");
     }
 
-    playAddFeedback();
-    const c = await api.cartAdd(productId, qty, variant, color);
-    setCart(c);
-    setPulse((p) => p + 1);
-    return true;
+    try {
+      const c = await api.cartAdd(productId, qty, variant, color);
+      playAddFeedback();
+      setCart(c);
+      setPulse((p) => p + 1);
+      return true;
+    } catch (error: any) {
+      const message = String(error?.message || "");
+      const isDeliveryConflict = /separate orders|delivery.time.group/i.test(message);
+      Alert.alert(
+        isDeliveryConflict ? "Separate orders by delivery time" : "Could not add product",
+        message || "Please try again."
+      );
+      return false;
+    }
   };
 
   const update = async (productId: string, qty: number, variant?: string | null, color?: string | null) => {
-    const c = await api.cartUpdate(productId, qty, variant, color); setCart(c);
+    try {
+      const c = await api.cartUpdate(productId, qty, variant, color);
+      setCart(c);
+    } catch (error: any) {
+      Alert.alert("Could not update cart", String(error?.message || "Please try again."));
+    }
   };
   const clear = async () => { await api.cartClear(); setCart({ items: [], item_count: 0, subtotal: 0, total: 0, delivery_fee: 0 }); };
   const bumpBadge = () => setPulse((p) => p + 1);

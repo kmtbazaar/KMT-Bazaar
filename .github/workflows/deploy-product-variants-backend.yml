@@ -91,6 +91,10 @@ jobs:
           assert "await _resolve_vendor_item_category(" in source
           assert "def _normalize_product_colors(raw_colors):" in source
           assert "def _normalize_product_color_images" in source
+          assert "async def _assert_single_cart_delivery_group(" in source
+          assert 'await _assert_single_cart_delivery_group(cart["items"], product)' in source
+          assert 'await _assert_single_cart_delivery_group(cart["items"])' in source
+          print("CART_DELIVERY_TIME_GROUP_VALIDATION_PASS")
           print("CATEGORY_SPECIFIC_PRODUCT_FIELDS_VALIDATION_PASS")
           assert '@api.get("/orders/{order_id}/invoice-token")' in source
           assert '@api.get("/orders/{order_id}/invoice.pdf")' in source

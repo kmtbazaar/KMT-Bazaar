@@ -52,7 +52,13 @@ export default function Cart() {
   const onQty = async (pid: string, qty: number, variant?: string | null, color?: string | null) => {
     setBusy(true);
     await Haptics.selectionAsync();
-    try { await update(pid, qty, variant, color); } finally { setBusy(false); }
+    try {
+      await update(pid, qty, variant, color);
+      const estimate = await api.cartDeliveryEstimate().catch(() => null);
+      if (estimate) setDeliveryEstimate(estimate);
+    } finally {
+      setBusy(false);
+    }
   };
 
   if (!cart || !cart.items || cart.items.length === 0) {
@@ -80,6 +86,11 @@ export default function Cart() {
 
   const selectedPincode = String(selectedAddress?.pincode || "").replace(/\D/g, "");
   const deliveryUnavailable = Boolean(selectedAddress) && !isProductDeliveryAvailableAtPincode(selectedPincode);
+  const deliveryGroupLabels = Array.from(new Set(
+    (deliveryEstimate?.items || [])
+      .map((item: any) => String(item.delivery_time_label || "").trim())
+      .filter(Boolean)
+  ));
 
   return (
     <SafeAreaView style={s.root} edges={["top"]} testID="cart-screen">
@@ -156,6 +167,17 @@ export default function Cart() {
             </Text>
           ) : null}
         </View>
+        {deliveryEstimate?.is_mixed ? (
+          <View style={s.deliveryConflict} testID="cart-delivery-conflict">
+            <MaterialCommunityIcons name="alert-circle-outline" size={22} color="#B45309" />
+            <View style={{ flex: 1 }}>
+              <Text style={s.deliveryConflictTitle}>Separate orders required</Text>
+              <Text style={s.deliveryConflictText}>
+                {"This cart contains " + deliveryGroupLabels.join(", ") + " items. Remove items from the other delivery-time groups to place an order. Each order can contain only one delivery time."}
+              </Text>
+            </View>
+          </View>
+        ) : null}
         <BrandingFooter caption="Trusted Shopping · Fast Delivery" />
       </ScrollView>
 
@@ -164,8 +186,8 @@ export default function Cart() {
           <Text style={s.checkoutTotal}>{formatRupees(cart.total)}</Text>
           <Text style={s.checkoutSub}>Total · {cart.item_count} items</Text>
         </View>
-        <Pressable testID="proceed-to-checkout" onPress={() => router.push("/checkout" as any)} style={{ flex: 1, marginLeft: 12 }} disabled={busy || deliveryUnavailable}>
-          <LinearGradient colors={[COLORS.accent, COLORS.accentDark]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.checkoutBtn, deliveryUnavailable && { opacity: 0.5 }]}>
+        <Pressable testID="proceed-to-checkout" onPress={() => router.push("/checkout" as any)} style={{ flex: 1, marginLeft: 12 }} disabled={busy || deliveryUnavailable || Boolean(deliveryEstimate?.is_mixed)}>
+          <LinearGradient colors={[COLORS.accent, COLORS.accentDark]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.checkoutBtn, (deliveryUnavailable || deliveryEstimate?.is_mixed) && { opacity: 0.5 }]}>
             {busy ? <ActivityIndicator color="#fff" /> : (
               <>
                 <Text style={s.checkoutBtnText}>Proceed to Checkout</Text>
@@ -211,6 +233,9 @@ const s = StyleSheet.create({
   itemUnit: { color: COLORS.textMuted, fontSize: 12, marginTop: 2 },
   itemDelivery: { color: COLORS.brand, fontSize: 11, fontWeight: "700", marginTop: 3 },
   promiseEstimate: { color: COLORS.brand, fontSize: 12, fontWeight: "800", marginTop: 6 },
+  deliveryConflict: { flexDirection: "row", alignItems: "flex-start", gap: 9, padding: 12, marginTop: 10, backgroundColor: "#FFFBEB", borderWidth: 1, borderColor: "#FCD34D", borderRadius: RADIUS.md },
+  deliveryConflictTitle: { color: "#92400E", fontWeight: "800", fontSize: 13, marginBottom: 3 },
+  deliveryConflictText: { color: "#78350F", fontSize: 12, lineHeight: 17 },
   itemRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 10 },
   itemPrice: { fontWeight: "800", color: COLORS.text, fontSize: 16 },
   qtyBox: { flexDirection: "row", alignItems: "center", backgroundColor: COLORS.brand, paddingHorizontal: 8, paddingVertical: 6, borderRadius: RADIUS.sm, gap: 12 },

@@ -2109,6 +2109,7 @@ async def add_to_cart(item: CartItemIn, current=Depends(get_current_user)):
     stock = max(0, int(selected_variant.get("stock") or 0)) if selected_variant else max(0, int(product.get("stock") or 0))
 
     cart = await get_cart_doc(current["id"])
+    await _assert_single_cart_delivery_group(cart["items"], product)
     matching_quantity = 0
     for existing in cart["items"]:
         if existing.get("product_id") != item.product_id:
@@ -2181,6 +2182,7 @@ async def update_cart(item: CartUpdateIn, current=Depends(get_current_user)):
             raise HTTPException(status_code=409, detail="This product is no longer available")
         stock = max(0, int(selected_variant.get("stock") or 0)) if selected_variant else max(0, int(product.get("stock") or 0))
         quantity_of_other_lines = 0
+        matching_line_quantity = 0
         for existing in cart["items"]:
             if existing.get("product_id") != item.product_id:
                 continue
@@ -2188,8 +2190,13 @@ async def update_cart(item: CartUpdateIn, current=Depends(get_current_user)):
             if product_variants and existing_variant_id != canonical_variant_id:
                 continue
             existing_color = _resolve_product_color(product, existing.get("color"))
-            if str(existing_color or "").casefold() != str(canonical_color or "").casefold():
-                quantity_of_other_lines += max(0, int(existing.get("quantity") or 0))
+            existing_quantity = max(0, int(existing.get("quantity") or 0))
+            if str(existing_color or "").casefold() == str(canonical_color or "").casefold():
+                matching_line_quantity += existing_quantity
+            else:
+                quantity_of_other_lines += existing_quantity
+        if item.quantity > matching_line_quantity:
+            await _assert_single_cart_delivery_group(cart["items"], product)
         if stock <= 0:
             raise HTTPException(status_code=409, detail="This size/pack is out of stock")
         if quantity_of_other_lines + item.quantity > stock:
@@ -2501,6 +2508,8 @@ async def checkout(
 
     if not cart["items"]:
         raise HTTPException(400, "Cart is empty")
+
+    await _assert_single_cart_delivery_group(cart["items"])
 
     addr = await db.addresses.find_one(
         {"id": data.address_id, "user_id": current["id"]},
@@ -7543,6 +7552,93 @@ def _category_delivery_settings(category: Dict[str, Any]) -> Dict[str, Any]:
         "delivery_time_minutes": minutes,
         "delivery_time_label": label,
     }
+
+
+async def _cart_delivery_groups(cart_items, additional_product=None):
+    product_ids = {
+        str(item.get("product_id") or "").strip()
+        for item in (cart_items or [])
+        if str(item.get("product_id") or "").strip()
+    }
+    if additional_product and additional_product.get("id"):
+        product_ids.add(str(additional_product.get("id")).strip())
+    if not product_ids:
+        return []
+
+    products = await db.products.find(
+        {"id": {"$in": list(product_ids)}},
+        {"_id": 0, "id": 1, "category_id": 1, "category_name": 1, "name": 1},
+    ).to_list(500)
+    products_by_id = {str(product.get("id")): product for product in products}
+    if additional_product and additional_product.get("id"):
+        products_by_id[str(additional_product["id"])] = additional_product
+
+    category_ids = list({
+        str(product.get("category_id") or "").strip()
+        for product in products_by_id.values()
+        if str(product.get("category_id") or "").strip()
+    })
+    categories = await db.categories.find(
+        {"id": {"$in": category_ids}}, {"_id": 0}
+    ).to_list(100) if category_ids else []
+    categories_by_id = {str(category.get("id")): category for category in categories}
+
+    groups_by_minutes = {}
+    for product in products_by_id.values():
+        category_id = str(product.get("category_id") or "")
+        category = categories_by_id.get(category_id) or {
+            "name": product.get("category_name") or ""
+        }
+        settings = _category_delivery_settings(category)
+        minutes = settings["delivery_time_minutes"]
+        group = groups_by_minutes.setdefault(minutes, {
+            "delivery_time_minutes": minutes,
+            "delivery_time_label": settings["delivery_time_label"],
+            "product_names": [],
+        })
+        product_name = str(product.get("name") or "").strip()
+        if product_name and product_name not in group["product_names"]:
+            group["product_names"].append(product_name)
+
+    return sorted(groups_by_minutes.values(), key=lambda group: group["delivery_time_minutes"])
+
+
+async def _assert_single_cart_delivery_group(cart_items, additional_product=None):
+    groups = await _cart_delivery_groups(cart_items, additional_product)
+    if len(groups) <= 1:
+        return
+
+    labels = [group["delivery_time_label"] for group in groups]
+    if additional_product:
+        candidate_group = await _cart_delivery_groups([], additional_product)
+        candidate_label = candidate_group[0]["delivery_time_label"] if candidate_group else "another delivery time"
+        existing_groups = await _cart_delivery_groups(cart_items)
+        existing_labels = [group["delivery_time_label"] for group in existing_groups]
+        if len(existing_groups) > 1:
+            detail = (
+                "Your cart already contains different delivery times ("
+                + ", ".join(existing_labels)
+                + "). Remove products from the other delivery-time groups before adding more items. "
+                "Each delivery time must be placed as a separate order."
+            )
+        else:
+            current_label = existing_labels[0] if existing_labels else "the current delivery group"
+            detail = (
+                "Separate orders by delivery time: your cart currently has "
+                + current_label
+                + " items, but this product has a "
+                + candidate_label
+                + " delivery time. One order can contain only one delivery-time group. "
+                "Place your current order first, then add this product as a separate order."
+            )
+    else:
+        detail = (
+            "Your cart contains products with different delivery times ("
+            + ", ".join(labels)
+            + "). A single order can contain only one delivery-time group. "
+            "Remove products from the other delivery-time groups to place separate orders."
+        )
+    raise HTTPException(status_code=409, detail=detail)
 
 
 @api.get("/cart/delivery-estimate")
