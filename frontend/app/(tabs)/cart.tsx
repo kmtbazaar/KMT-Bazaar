@@ -33,6 +33,19 @@ export default function Cart() {
     }, [])
   );
 
+  const deliveryGroups = Array.isArray(deliveryEstimate?.groups) ? deliveryEstimate.groups : [];
+  useEffect(() => {
+    if (!deliveryGroups.length) {
+      setSelectedDeliveryMinutes(null);
+      return;
+    }
+    setSelectedDeliveryMinutes((current) =>
+      deliveryGroups.some((group: any) => Number(group.delivery_time_minutes) === current)
+        ? current
+        : Number(deliveryGroups[0].delivery_time_minutes)
+    );
+  }, [deliveryEstimate?.groups]);
+
   const loadSelectedAddress = async () => {
     try {
       const stored = await AsyncStorage.getItem("selected_address");
@@ -87,18 +100,6 @@ export default function Cart() {
 
   const selectedPincode = String(selectedAddress?.pincode || "").replace(/\D/g, "");
   const deliveryUnavailable = Boolean(selectedAddress) && !isProductDeliveryAvailableAtPincode(selectedPincode);
-  const deliveryGroups = Array.isArray(deliveryEstimate?.groups) ? deliveryEstimate.groups : [];
-  useEffect(() => {
-    if (!deliveryGroups.length) {
-      setSelectedDeliveryMinutes(null);
-      return;
-    }
-    setSelectedDeliveryMinutes((current) =>
-      deliveryGroups.some((group: any) => Number(group.delivery_time_minutes) === current)
-        ? current
-        : Number(deliveryGroups[0].delivery_time_minutes)
-    );
-  }, [deliveryEstimate?.groups]);
   const selectedDeliveryGroup =
     deliveryGroups.find((group: any) => Number(group.delivery_time_minutes) === selectedDeliveryMinutes)
     || deliveryGroups[0]
