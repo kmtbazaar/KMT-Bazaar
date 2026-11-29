@@ -11,7 +11,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useCart } from "@/src/CartContext";
 import { useAuth } from "@/src/AuthContext";
 import { COLORS, RADIUS, SPACING, shadow } from "@/src/theme";
-import { isProductDeliveryAvailableAtPincode, PRODUCT_DELIVERY_PINCODE, normalizeProductDeliveryAddress } from "@/src/api";
+import { api, isProductDeliveryAvailableAtPincode, PRODUCT_DELIVERY_PINCODE, normalizeProductDeliveryAddress } from "@/src/api";
 import AnimatedBrandLogo, { BrandingFooter } from "@/src/components/AnimatedBrandLogo";
 import { formatRupees } from "@/src/utils/formatRupees";
 
@@ -21,12 +21,14 @@ export default function Cart() {
   const { user } = useAuth();
   const [busy, setBusy] = useState(false);
   const [selectedAddress, setSelectedAddress] = useState<any>(null);
+  const [deliveryEstimate, setDeliveryEstimate] = useState<any>(null);
 
   // Fetch cart & selected delivery address when screen gets focus
   useFocusEffect(
     useCallback(() => { 
-      refresh(); 
+      refresh();
       loadSelectedAddress();
+      api.cartDeliveryEstimate().then(setDeliveryEstimate).catch(() => setDeliveryEstimate(null));
     }, [])
   );
 
@@ -110,6 +112,11 @@ export default function Cart() {
             <View style={{ flex: 1 }}>
               <Text style={s.itemName} numberOfLines={2}>{it.name}</Text>
               <Text style={s.itemUnit}>{it.unit}{it.color ? ` · ${it.color}` : ""}</Text>
+              {deliveryEstimate?.items?.find((estimate: any) => estimate.product_id === it.product_id)?.delivery_time_label ? (
+                <Text style={s.itemDelivery}>
+                  {"Delivery: " + deliveryEstimate.items.find((estimate: any) => estimate.product_id === it.product_id).delivery_time_label}
+                </Text>
+              ) : null}
               <View style={s.itemRow}>
                 <Text style={s.itemPrice}>{formatRupees(it.line_total)}</Text>
                 <View style={s.qtyBox}>
@@ -143,6 +150,11 @@ export default function Cart() {
                 ? `Service not available at PIN ${selectedPincode || "not entered"}. Products can be delivered only to PIN ${PRODUCT_DELIVERY_PINCODE}.`
                 : `Product delivery is available at PIN ${PRODUCT_DELIVERY_PINCODE}.`}
           </Text>
+          {deliveryEstimate?.delivery_time_label ? (
+            <Text style={s.promiseEstimate} testID="cart-delivery-estimate">
+              {(deliveryEstimate.is_mixed ? "Longest estimated delivery: " : "Estimated delivery: ") + deliveryEstimate.delivery_time_label}
+            </Text>
+          ) : null}
         </View>
         <BrandingFooter caption="Trusted Shopping · Fast Delivery" />
       </ScrollView>
@@ -197,6 +209,8 @@ const s = StyleSheet.create({
   itemImg: { width: 80, height: 80, borderRadius: RADIUS.sm, backgroundColor: COLORS.surfaceTertiary },
   itemName: { fontWeight: "700", color: COLORS.text, fontSize: 14 },
   itemUnit: { color: COLORS.textMuted, fontSize: 12, marginTop: 2 },
+  itemDelivery: { color: COLORS.brand, fontSize: 11, fontWeight: "700", marginTop: 3 },
+  promiseEstimate: { color: COLORS.brand, fontSize: 12, fontWeight: "800", marginTop: 6 },
   itemRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 10 },
   itemPrice: { fontWeight: "800", color: COLORS.text, fontSize: 16 },
   qtyBox: { flexDirection: "row", alignItems: "center", backgroundColor: COLORS.brand, paddingHorizontal: 8, paddingVertical: 6, borderRadius: RADIUS.sm, gap: 12 },

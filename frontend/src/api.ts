@@ -826,6 +826,9 @@ export const api = {
   cart: () =>
     apiFetch<any>("/cart"),
 
+  cartDeliveryEstimate: () =>
+    apiFetch<any>("/cart/delivery-estimate"),
+
   cartAdd: (
     product_id: string,
     quantity = 1,

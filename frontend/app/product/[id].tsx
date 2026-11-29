@@ -495,8 +495,10 @@ export default function Product() {
     })
     .filter((attribute: any) => attribute.value && !/^(description|product_description)$/i.test(attribute.key));
   const deliveryCategoryIdentity = `${productCategory?.name || p?.category_name || ""} ${productCategory?.id || p?.category_id || ""}`;
-  const isFoodOrGroceryCategory = /\b(food|foods|grocery|groceries|kirana|supermarket|daily needs|provision|food grain|general store|staple|dairy|restaurant|fast food|cafe|bakery|sweet|snack|meal)\b/i.test(deliveryCategoryIdentity);
-  const estimatedDelivery = isFoodOrGroceryCategory ? "30 minutes" : "4 hours";
+  const is39MinuteCategory = /\b(food|foods|grocery|groceries|fruit|fruits|veg\w*)\b/i.test(deliveryCategoryIdentity);
+  const isHardwareCategory = /\bhardware\b/i.test(deliveryCategoryIdentity);
+  const estimatedDelivery = productCategory?.delivery_time_label ||
+    (is39MinuteCategory ? "39 minutes" : isHardwareCategory ? "Next day" : "4 hours");
 
   return (
     <View style={s.root} testID="product-screen">

@@ -12,12 +12,33 @@ import { COLORS, RADIUS, SPACING } from "@/src/theme";
 import ImageUploader from "@/src/components/ImageUploader";
 import { getDefaultProductFieldSchema } from "@/src/productCategoryConfig";
 
+function defaultDeliverySettings(name: string) {
+  const normalized = String(name || "").toLowerCase();
+  if (/(food|grocery|groceries|fruit|veg)/.test(normalized)) {
+    return { delivery_time_value: 39, delivery_time_unit: "minutes" };
+  }
+  if (/hardware/.test(normalized)) {
+    return { delivery_time_value: 1, delivery_time_unit: "days" };
+  }
+  return { delivery_time_value: 4, delivery_time_unit: "hours" };
+}
+
+function deliveryLabel(value: number, unit: string) {
+  if (unit === "days") return value === 1 ? "Next day" : String(value) + " days";
+  if (unit === "hours") return String(value) + (value === 1 ? " hour" : " hours");
+  return String(value) + (value === 1 ? " minute" : " minutes");
+}
+
 export default function AdminCategories() {
   const router = useRouter();
   const [cats, setCats] = useState<any[]>([]);
   const [modal, setModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [f, setF] = useState<any>({ name: "", icon: "tag", color: "#2563EB", image: "", product_fields: getDefaultProductFieldSchema("") });
+  const [f, setF] = useState<any>({
+    name: "", icon: "tag", color: "#2563EB", image: "",
+    product_fields: getDefaultProductFieldSchema(""),
+    delivery_time_value: 4, delivery_time_unit: "hours",
+  });
 
   const load = useCallback(async () => { try { setCats(await api.categories()); } catch {} }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -25,20 +46,41 @@ export default function AdminCategories() {
   const onDelete = async (id: string) => { await adminApi.deleteCategory(id); load(); };
   const save = async () => {
     const payload = { ...f, product_fields: f.product_fields || getDefaultProductFieldSchema(f.name) };
+    let categoryId = editingId;
     if (editingId) {
       await adminApi.updateCategory(editingId, payload);
     } else {
-      await adminApi.createCategory(payload);
+      const created = await adminApi.createCategory(payload);
+      categoryId = created?.id || null;
+    }
+    if (categoryId) {
+      await adminApi.updateCategoryDeliveryTime(categoryId, {
+        delivery_time_value: Number(f.delivery_time_value),
+        delivery_time_unit: f.delivery_time_unit,
+      });
     }
     setModal(false);
     setEditingId(null);
-    setF({ name: "", icon: "tag", color: "#2563EB", image: "", product_fields: getDefaultProductFieldSchema("") });
+    setF({
+      name: "", icon: "tag", color: "#2563EB", image: "",
+      product_fields: getDefaultProductFieldSchema(""),
+      delivery_time_value: 4, delivery_time_unit: "hours",
+    });
     load();
   };
 
   const editCategory = (item: any) => {
+    const defaults = defaultDeliverySettings(item.name || "");
     setEditingId(item.id);
-    setF({ name: item.name || "", icon: item.icon || "tag", color: item.color || "#2563EB", image: item.image || "", product_fields: { ...getDefaultProductFieldSchema(item.name || ""), ...(item.product_fields || {}) } });
+    setF({
+      name: item.name || "",
+      icon: item.icon || "tag",
+      color: item.color || "#2563EB",
+      image: item.image || "",
+      product_fields: { ...getDefaultProductFieldSchema(item.name || ""), ...(item.product_fields || {}) },
+      delivery_time_value: Number(item.delivery_time_value ?? defaults.delivery_time_value),
+      delivery_time_unit: item.delivery_time_unit || defaults.delivery_time_unit,
+    });
     setModal(true);
   };
 
@@ -48,7 +90,7 @@ export default function AdminCategories() {
         <Pressable onPress={() => safeGoBack(router, "/admin")} hitSlop={10}><MaterialCommunityIcons name="arrow-left" size={22} color={COLORS.text} /></Pressable>
         <Text style={s.title}>Categories ({cats.length})</Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Pressable testID="add-cat-btn" onPress={() => { setEditingId(null); setF({ name: "", icon: "tag", color: "#2563EB", image: "", product_fields: getDefaultProductFieldSchema("") }); setModal(true); }} hitSlop={10}>
+          <Pressable testID="add-cat-btn" onPress={() => { setEditingId(null); setF({ name: "", icon: "tag", color: "#2563EB", image: "", product_fields: getDefaultProductFieldSchema(""), delivery_time_value: 4, delivery_time_unit: "hours" }); setModal(true); }} hitSlop={10}>
             <MaterialCommunityIcons name="plus-circle" size={26} color={COLORS.brand} />
           </Pressable>
         </View>
@@ -64,6 +106,10 @@ export default function AdminCategories() {
           <View style={s.card}>
             <Image source={{ uri: item.image }} style={s.img} contentFit="cover" />
             <Text style={s.name}>{item.name}</Text>
+            <Text style={s.deliveryMeta}>{"Delivery: " + (item.delivery_time_label || deliveryLabel(
+              Number(item.delivery_time_value ?? defaultDeliverySettings(item.name).delivery_time_value),
+              item.delivery_time_unit || defaultDeliverySettings(item.name).delivery_time_unit
+            ))}</Text>
             <View style={[s.colorDot, { backgroundColor: item.color }]} />
             <View style={s.cardActions}>
               <Pressable testID={`edit-cat-${item.id}`} onPress={() => editCategory(item)} style={s.editBtn}>
@@ -86,9 +132,37 @@ export default function AdminCategories() {
                 ...prev,
                 name: v,
                 product_fields: editingId ? prev.product_fields : getDefaultProductFieldSchema(v),
+                ...(editingId ? {} : defaultDeliverySettings(v)),
               }))} testID="cf-name" />
               <Input ph="Icon (MaterialCommunityIcons name)" v={f.icon} oc={(v: string) => setF((prev: any) => ({ ...prev, icon: v }))} testID="cf-icon" />
               <Input ph="Color (#RRGGBB)" v={f.color} oc={(v: string) => setF((prev: any) => ({ ...prev, color: v }))} testID="cf-color" />
+
+              <View style={ms.fieldConfigPanel} testID="category-delivery-settings">
+                <Text style={ms.fieldConfigTitle}>Category delivery timing</Text>
+                <Text style={ms.fieldConfigHint}>Set the delivery estimate customers will see for products in this category.</Text>
+                <Text style={ms.fieldInputLabel}>Delivery time value</Text>
+                <TextInput testID="cf-delivery-value" value={String(f.delivery_time_value || 1)}
+                  onChangeText={(value) => setF((prev: any) => ({ ...prev, delivery_time_value: Math.max(1, Number(value) || 1) }))}
+                  keyboardType="number-pad" placeholder="39" placeholderTextColor={COLORS.textMuted} style={ms.input} />
+                <View style={ms.deliveryUnitRow}>
+                  {(["minutes", "hours", "days"] as const).map((unit) => (
+                    <Pressable key={unit} testID={"cf-delivery-unit-" + unit}
+                      onPress={() => setF((prev: any) => ({
+                        ...prev,
+                        delivery_time_unit: unit,
+                        delivery_time_value: unit === "days" && prev.delivery_time_unit !== "days" ? 1 : prev.delivery_time_value,
+                      }))}
+                      style={[ms.deliveryUnitButton, f.delivery_time_unit === unit && ms.deliveryUnitButtonActive]}>
+                      <Text style={[ms.deliveryUnitText, f.delivery_time_unit === unit && ms.deliveryUnitTextActive]}>
+                        {unit === "days" ? "Next day / days" : unit === "hours" ? "Hours" : "Minutes"}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <Text style={ms.deliveryPreview}>
+                  {"Customer estimate: " + deliveryLabel(Number(f.delivery_time_value) || 1, f.delivery_time_unit || "hours")}
+                </Text>
+              </View>
 
               <View style={ms.fieldConfigPanel} testID="category-product-field-settings">
                 <Text style={ms.fieldConfigTitle}>Category-specific product system</Text>
@@ -185,6 +259,12 @@ const ms = StyleSheet.create({
   fieldConfigPanel: { backgroundColor: "#F8FAFC", borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 14, padding: 12, marginVertical: 10, gap: 10 },
   fieldConfigTitle: { fontSize: 14, fontWeight: "800", color: COLORS.text },
   fieldConfigHint: { fontSize: 11, color: COLORS.textSecondary, lineHeight: 16 },
+  deliveryUnitRow: { flexDirection: "row", gap: 6, marginBottom: 4 },
+  deliveryUnitButton: { flex: 1, borderWidth: 1, borderColor: COLORS.border, borderRadius: RADIUS.md, paddingVertical: 9, paddingHorizontal: 4, alignItems: "center" },
+  deliveryUnitButtonActive: { backgroundColor: COLORS.brand, borderColor: COLORS.brand },
+  deliveryUnitText: { color: COLORS.textSecondary, fontSize: 11, fontWeight: "700", textAlign: "center" },
+  deliveryUnitTextActive: { color: "#fff" },
+  deliveryPreview: { color: COLORS.brand, fontSize: 12, fontWeight: "800", marginTop: 4 },
   fieldInputLabel: { fontSize: 12, fontWeight: "800", color: COLORS.text, marginTop: 4 },
   multilineInput: { minHeight: 90, textAlignVertical: "top" },
   fieldToggleRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6, borderTopWidth: 1, borderTopColor: "#E2E8F0" },
@@ -204,7 +284,8 @@ const s = StyleSheet.create({
   title: { fontSize: 18, fontWeight: "800", color: COLORS.text },
   card: { flex: 1, backgroundColor: "#fff", padding: 12, borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.border, alignItems: "center", position: "relative" },
   img: { width: 70, height: 70, borderRadius: 35, backgroundColor: COLORS.surfaceTertiary },
-  name: { fontWeight: "700", color: COLORS.text, marginTop: 8 },
+  name: { fontWeight: "700", color: COLORS.text, marginTop: 8, textAlign: "center" },
+  deliveryMeta: { color: COLORS.brand, fontSize: 11, fontWeight: "700", marginTop: 4, textAlign: "center" },
   colorDot: { width: 24, height: 6, borderRadius: 3, marginTop: 6 },
   cardActions: { position: "absolute", top: 8, right: 8, flexDirection: "row", gap: 4 },
   editBtn: { padding: 4 },

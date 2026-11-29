@@ -1741,7 +1741,7 @@ async def apply_job(data: JobApplicationIn):
 @api.get("/categories")
 async def list_categories():
     cats = await db.categories.find({}, {"_id": 0}).to_list(100)
-    return cats
+    return [{**category, **_category_delivery_settings(category)} for category in cats]
 
 
 @api.get("/item-categories")
@@ -4525,6 +4525,11 @@ async def admin_delete_product(pid: str, _=Depends(require_roles("admin"))):
 async def admin_create_cat(data: CategoryIn, _=Depends(require_roles("admin"))):
     cid = "cat-" + uuid.uuid4().hex[:6]
     doc = {"id": cid, **data.dict()}
+    delivery_settings = _category_delivery_settings(doc)
+    doc.update({
+        "delivery_time_value": delivery_settings["delivery_time_value"],
+        "delivery_time_unit": delivery_settings["delivery_time_unit"],
+    })
     await db.categories.insert_one(dict(doc))
     doc.pop("_id", None)
     return doc
@@ -4540,11 +4545,49 @@ async def admin_delete_cat(cid: str, _=Depends(require_roles("admin"))):
 async def admin_update_cat(cid: str, data: CategoryIn, _=Depends(require_roles("admin"))):
     result = await db.categories.update_one(
         {"id": cid},
-        {"$set": data.dict()}
+        {"$set": data.dict(exclude_unset=True)}
     )
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Category not found")
-    return await db.categories.find_one({"id": cid}, {"_id": 0})
+    updated = await db.categories.find_one({"id": cid}, {"_id": 0})
+    return {**updated, **_category_delivery_settings(updated)}
+
+
+@api.put("/admin/categories/{cid}/delivery-time")
+async def admin_update_category_delivery_time(
+    cid: str,
+    data: Dict[str, Any],
+    _=Depends(require_roles("admin")),
+):
+    category = await db.categories.find_one({"id": cid}, {"_id": 0})
+    if not category:
+        raise HTTPException(status_code=404, detail="Category not found")
+    try:
+        value = int(data.get("delivery_time_value"))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Enter a valid delivery time")
+    raw_unit = str(data.get("delivery_time_unit") or "").strip().lower()
+    aliases = {
+        "minute": "minutes", "min": "minutes", "minutes": "minutes",
+        "hour": "hours", "hr": "hours", "hours": "hours",
+        "day": "days", "days": "days", "next_day": "days",
+    }
+    unit = aliases.get(raw_unit, "")
+    if not unit or value < 1 or value > 10080:
+        raise HTTPException(status_code=400, detail="Choose a valid delivery time and unit")
+    if raw_unit == "next_day":
+        value = 1
+    settings = _category_delivery_settings({
+        **category,
+        "delivery_time_value": value,
+        "delivery_time_unit": unit,
+    })
+    saved = {
+        "delivery_time_value": settings["delivery_time_value"],
+        "delivery_time_unit": settings["delivery_time_unit"],
+    }
+    await db.categories.update_one({"id": cid}, {"$set": saved})
+    return {"id": cid, **settings}
 
 
 @api.get("/admin/item-categories")
@@ -7466,6 +7509,86 @@ async def ai_transcribe(req: AITranscribeRequest):
 async def test_db(_=Depends(require_roles("admin"))):
     return {"users": await db.users.count_documents({}), "orders": await db.orders.count_documents({})}
 
+
+
+def _default_category_delivery_settings(name: Any) -> Dict[str, Any]:
+    normalized = re.sub(r"[^a-z0-9]+", " ", str(name or "").lower()).strip()
+    if re.search(r"\b(food|foods|grocery|groceries|fruit|fruits|veg\w*)\b", normalized):
+        return {"delivery_time_value": 39, "delivery_time_unit": "minutes"}
+    if re.search(r"\bhardware\b", normalized):
+        return {"delivery_time_value": 1, "delivery_time_unit": "days"}
+    return {"delivery_time_value": 4, "delivery_time_unit": "hours"}
+
+
+def _category_delivery_settings(category: Dict[str, Any]) -> Dict[str, Any]:
+    defaults = _default_category_delivery_settings(category.get("name"))
+    try:
+        value = int(category.get("delivery_time_value"))
+    except (TypeError, ValueError):
+        value = int(defaults["delivery_time_value"])
+    unit = str(category.get("delivery_time_unit") or defaults["delivery_time_unit"]).strip().lower()
+    if unit not in {"minutes", "hours", "days"} or value < 1 or value > 10080:
+        value = int(defaults["delivery_time_value"])
+        unit = str(defaults["delivery_time_unit"])
+    minutes = value * {"minutes": 1, "hours": 60, "days": 1440}[unit]
+    if unit == "days":
+        label = "Next day" if value == 1 else str(value) + " days"
+    elif unit == "hours":
+        label = str(value) + (" hour" if value == 1 else " hours")
+    else:
+        label = str(value) + (" minute" if value == 1 else " minutes")
+    return {
+        "delivery_time_value": value,
+        "delivery_time_unit": unit,
+        "delivery_time_minutes": minutes,
+        "delivery_time_label": label,
+    }
+
+
+@api.get("/cart/delivery-estimate")
+async def get_cart_delivery_estimate(current=Depends(get_current_user)):
+    cart = await get_cart_doc(current["id"])
+    product_ids = [
+        str(item.get("product_id") or "").strip()
+        for item in cart.get("items", [])
+        if str(item.get("product_id") or "").strip()
+    ]
+    if not product_ids:
+        return {"items": [], "delivery_time_minutes": 0, "delivery_time_label": "Not available", "is_mixed": False}
+    products = await db.products.find(
+        {"id": {"$in": product_ids}},
+        {"_id": 0, "id": 1, "category_id": 1},
+    ).to_list(500)
+    category_ids = list({
+        str(product.get("category_id") or "").strip()
+        for product in products
+        if str(product.get("category_id") or "").strip()
+    })
+    categories = await db.categories.find(
+        {"id": {"$in": category_ids}}, {"_id": 0}
+    ).to_list(100) if category_ids else []
+    by_id = {str(category.get("id")): category for category in categories}
+    estimates = []
+    for product in products:
+        category_id = str(product.get("category_id") or "")
+        category = by_id.get(category_id) or {"name": ""}
+        settings = _category_delivery_settings(category)
+        estimates.append({
+            "product_id": str(product.get("id")),
+            "category_id": category_id,
+            "category_name": str(category.get("name") or ""),
+            "delivery_time_minutes": settings["delivery_time_minutes"],
+            "delivery_time_label": settings["delivery_time_label"],
+        })
+    if not estimates:
+        return {"items": [], "delivery_time_minutes": 0, "delivery_time_label": "Not available", "is_mixed": False}
+    longest = max(estimates, key=lambda item: item["delivery_time_minutes"])
+    return {
+        "items": estimates,
+        "delivery_time_minutes": longest["delivery_time_minutes"],
+        "delivery_time_label": longest["delivery_time_label"],
+        "is_mixed": len({item["delivery_time_minutes"] for item in estimates}) > 1,
+    }
 
 
 app.include_router(api)

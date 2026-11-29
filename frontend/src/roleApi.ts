@@ -158,6 +158,12 @@ products: () =>
       body: JSON.stringify(data),
     }),
 
+  updateCategoryDeliveryTime: (id: string, data: any) =>
+    apiFetch("/admin/categories/" + encodeURIComponent(id) + "/delivery-time", {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+
   deleteCategory: (id: string) =>
     apiFetch(`/admin/categories/${id}`, {
       method: "DELETE",
