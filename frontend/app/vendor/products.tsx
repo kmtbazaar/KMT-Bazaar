@@ -168,14 +168,20 @@ export default function VendorProducts() {
 
   return (
     <SafeAreaView style={s.root} edges={["top"]} testID="vendor-products-screen">
-      {/* Header with Top-Right Add (+) Button */}
+      {/* Header with explicit Add Product action */}
       <View style={s.header}>
         <Pressable onPress={() => safeGoBack(router, "/vendor")} hitSlop={10}>
           <MaterialCommunityIcons name="arrow-left" size={24} color="#000" />
         </Pressable>
         <Text style={s.headerTitle}>Products ({products.length})</Text>
-        <Pressable onPress={() => openStoreProducts()} style={s.headerAddBtn}>
-          <MaterialCommunityIcons name="plus" size={20} color="#fff" />
+        <Pressable
+          testID="vendor-products-add-product"
+          accessibilityRole="button"
+          onPress={() => openStoreProducts()}
+          style={s.headerAddBtn}
+        >
+          <MaterialCommunityIcons name="plus" size={18} color="#fff" />
+          <Text style={s.headerAddBtnText}>Add Product</Text>
         </Pressable>
       </View>
 
@@ -405,12 +411,15 @@ const s = StyleSheet.create({
   headerTitle: { fontSize: 20, fontWeight: "800", color: "#000" },
   headerAddBtn: {
     backgroundColor: "#EA580C",
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    minHeight: 36,
+    borderRadius: 10,
+    paddingHorizontal: 11,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 5,
   },
+  headerAddBtnText: { color: "#fff", fontSize: 12, fontWeight: "800" },
 
   // Card Design (Exact Match)
   card: {

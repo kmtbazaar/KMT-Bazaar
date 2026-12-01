@@ -13,6 +13,8 @@ import { useAuth } from "@/src/AuthContext";
 import { COLORS, LOGO_URL, RADIUS, SPACING, shadow } from "@/src/theme";
 import AnimatedBrandLogo, { BrandingFooter } from "@/src/components/AnimatedBrandLogo";
 
+const MAX_VENDOR_STORES = 2;
+
 const ACTIONS = [
   { icon: "clipboard-list-outline", label: "Orders", path: "/vendor/orders", color: "#F97316" },
   { icon: "chart-line", label: "Earnings", path: "/vendor/earnings", color: "#16A34A" },
@@ -91,8 +93,11 @@ function StoreVendorDashboard() {
   };
   
   const [showCreateStore, setShowCreateStore] = useState(false);
+  const [creatingStore, setCreatingStore] = useState(false);
   const [storeForm, setStoreForm] = useState({ name: "", address: "", image: "", category_id: "" }); 
   const [categories, setCategories] = useState<any[]>([]);
+  const storeCount = Array.isArray(stats?.stores) ? stats.stores.length : 0;
+  const canCreateStore = storeCount < MAX_VENDOR_STORES;
 
   // Profile picture state
   const [profilePic, setProfilePic] = useState(LOGO_URL);
@@ -253,7 +258,7 @@ function StoreVendorDashboard() {
     if (!result.canceled && result.assets[0]) {
       try {
         const imageUrl = await uploadImageAsset(result.assets[0]);
-        setStoreForm({ ...storeForm, image: imageUrl });
+        setStoreForm((previous) => ({ ...previous, image: imageUrl }));
       } catch (e: any) {
         Alert.alert("Upload failed", e?.message || "Could not upload store banner.");
       }
@@ -261,18 +266,40 @@ function StoreVendorDashboard() {
   };
 
   const handleCreateStore = async () => {
-    if (!storeForm.name || !storeForm.address || !storeForm.category_id) {
-      Alert.alert("Error", "Please fill store name, address and shop category.");
+    if (creatingStore) return;
+    if (storeCount >= MAX_VENDOR_STORES) {
+      setShowCreateStore(false);
+      Alert.alert("Store limit reached", "Each vendor can create a maximum of 2 stores.");
       return;
     }
+
+    const payload = {
+      name: storeForm.name.trim(),
+      address: storeForm.address.trim(),
+      image: storeForm.image.trim(),
+      category_id: String(storeForm.category_id || "").trim(),
+    };
+    if (!payload.name || !payload.address || !payload.category_id) {
+      Alert.alert("Missing details", "Please fill store name, address and shop category.");
+      return;
+    }
+
+    setCreatingStore(true);
     try {
-      await vendorApi.createStore(storeForm); 
-      Alert.alert("Success", "Store Created Successfully!");
+      const createdStore = await vendorApi.createStore(payload);
+      setStats((previous: any) => ({
+        ...(previous || {}),
+        stores: [...(Array.isArray(previous?.stores) ? previous.stores : []), createdStore],
+      }));
       setShowCreateStore(false);
-      setStoreForm({ name: "", address: "", image: "", category_id: "" }); 
-      load(); 
-    } catch (error) {
-      Alert.alert("Error", "Could not create store.");
+      setStoreForm({ name: "", address: "", image: "", category_id: "" });
+      await load();
+      Alert.alert("Success", "Store created successfully. It is waiting for admin approval.");
+    } catch (error: any) {
+      const message = String(error?.message || "Please check your store details and try again.");
+      Alert.alert("Store creation failed", message);
+    } finally {
+      setCreatingStore(false);
     }
   };
 
@@ -340,10 +367,22 @@ function StoreVendorDashboard() {
         </View>
 
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: SPACING.lg, marginBottom: SPACING.md }}>
-          <Text style={s.sectionTitle}>My Stores</Text>
-          <Pressable onPress={() => setShowCreateStore(true)} style={s.addBtnSmall}>
-            <MaterialCommunityIcons name="plus" size={20} color="#fff" />
-          </Pressable>
+          <View>
+            <Text style={s.sectionTitle}>My Stores</Text>
+            <Text style={s.storeLimitText}>{storeCount} of {MAX_VENDOR_STORES} stores created</Text>
+          </View>
+          {canCreateStore ? (
+            <Pressable
+              testID="vendor-add-store"
+              accessibilityRole="button"
+              accessibilityLabel="Add Store"
+              onPress={() => setShowCreateStore(true)}
+              style={s.addBtnSmall}
+            >
+              <MaterialCommunityIcons name="plus" size={18} color="#fff" />
+              <Text style={s.addStoreBtnText}>Add Store</Text>
+            </Pressable>
+          ) : null}
         </View>
 
         {(stats?.stores || []).map((st: any) => {
@@ -399,7 +438,7 @@ function StoreVendorDashboard() {
           <View style={s.emptyBox}>
             <MaterialCommunityIcons name="storefront-outline" size={40} color={COLORS.textMuted} />
             <Text style={s.emptyText}>You don't have a store yet.</Text>
-            <Text style={s.emptySubText}>Click the + icon above to create your first store.</Text>
+            <Text style={s.emptySubText}>Use Add Store above to create your first store.</Text>
           </View>
         )}
 
@@ -642,7 +681,7 @@ function StoreVendorDashboard() {
       </Modal>
 
       {/* --- CREATE STORE MODAL --- */}
-      <Modal visible={showCreateStore} transparent animationType="slide">
+      <Modal visible={showCreateStore && canCreateStore} transparent animationType="slide" onRequestClose={() => setShowCreateStore(false)}>
         <View style={s.modalOverlay}>
           <View style={s.modalContent}>
             <Text style={s.modalTitle}>Create New Store</Text>
@@ -700,11 +739,11 @@ function StoreVendorDashboard() {
             </ScrollView>
 
             <View style={s.modalActions}>
-              <Pressable onPress={() => setShowCreateStore(false)} style={s.cancelBtn}>
+              <Pressable disabled={creatingStore} onPress={() => setShowCreateStore(false)} style={s.cancelBtn}>
                 <Text style={s.cancelText}>Cancel</Text>
               </Pressable>
-              <Pressable onPress={handleCreateStore} style={s.saveBtn}>
-                <Text style={s.saveText}>Create Store</Text>
+              <Pressable disabled={creatingStore} onPress={handleCreateStore} style={[s.saveBtn, creatingStore && { opacity: 0.7 }]}>
+                {creatingStore ? <ActivityIndicator size="small" color="#fff" /> : <Text style={s.saveText}>Create Store</Text>}
               </Pressable>
             </View>
           </View>
@@ -782,7 +821,9 @@ const s = StyleSheet.create({
   kpiValue: { fontWeight: "800", color: COLORS.text, fontSize: 18 },
   kpiLabel: { color: COLORS.textMuted, fontSize: 11, marginTop: 2 },
   sectionTitle: { fontSize: 16, fontWeight: "800", color: COLORS.text },
-  addBtnSmall: { backgroundColor: COLORS.brand, width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", ...shadow.soft },
+  addBtnSmall: { backgroundColor: COLORS.brand, minHeight: 36, borderRadius: 10, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, ...shadow.soft },
+  addStoreBtnText: { color: "#fff", fontSize: 12, fontWeight: "800" },
+  storeLimitText: { color: COLORS.textMuted, fontSize: 11, marginTop: 2 },
   storeCard: { flexDirection: "row", alignItems: "center", padding: 12, backgroundColor: "#fff", borderRadius: RADIUS.md, marginBottom: 8, borderWidth: 1, borderColor: COLORS.border, ...shadow.soft },
   storeImg: { width: 60, height: 60, borderRadius: 8 },
   storeName: { fontWeight: "800", color: COLORS.text, fontSize: 16 },
@@ -792,11 +833,6 @@ const s = StyleSheet.create({
   emptySubText: { color: COLORS.textMuted, textAlign: "center", fontSize: 12, marginTop: 4 },
   actions: { gap: 8, marginTop: 10 },
   actionCard: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#fff", padding: 14, borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.border },
-  kpiRow: { flexDirection: "row", gap: 10, marginBottom: 10 },
-  kpiCard: { flex: 1, backgroundColor: "#fff", padding: 12, borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.border },
-  kpiIcon: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", marginBottom: 6 },
-  kpiValue: { fontWeight: "800", color: COLORS.text, fontSize: 18 },
-  kpiLabel: { color: COLORS.textMuted, fontSize: 11, marginTop: 2 },
   actionIcon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   actionLabel: { flex: 1, fontWeight: "700", color: COLORS.text },
   

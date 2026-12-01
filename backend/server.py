@@ -6062,28 +6062,54 @@ class StoreIn(BaseModel):
     delivery_min: int = 30
     image: str = "https://images.unsplash.com/photo-1542838132-92c53300491e?w=400&q=80" # Default image
 
-# Yahan Vendor ke section ke aas paas hoga ye code
+MAX_VENDOR_STORES = 2
+VENDOR_STORE_CREATE_LOCK = asyncio.Lock()
+
+
 @api.post("/vendor/stores")
 async def vendor_create_store(data: StoreIn, current=Depends(require_roles("vendor"))):
+    _require_vendor_type(current, "store")
+
+    name = str(data.name or "").strip()
+    address = str(data.address or "").strip()
+    category_id = str(data.category_id or "").strip()
+    if not name or not address or not category_id:
+        raise HTTPException(400, "Please enter store name, full address and shop category")
+
     parent = await db.categories.find_one(
-        {"id": data.category_id},
+        {"id": category_id},
         {"_id": 0, "id": 1}
     )
     if not parent:
         raise HTTPException(400, "Please select a valid shop category")
 
-    sid = "st-" + uuid.uuid4().hex[:6]
-    doc = data.dict()
-    doc.update({
-        "id": sid,
-        "vendor_id": current["id"],
-        "rating": 5.0,
-        "is_approved": False,
-        "is_online": True, # 🔥 NAYA: By default nayi dukaan online dikhegi (jab approve hogi)
-    })
-    # ... baaki code
-    await db.stores.insert_one(dict(doc))
-    doc.pop("_id", None)
+    # Serialize store creation so two simultaneous tabs/devices cannot both
+    # pass the count check and create a third store.
+    async with VENDOR_STORE_CREATE_LOCK:
+        store_ids, _ = await _vendor_store_ids(current["id"])
+        if len(store_ids) >= MAX_VENDOR_STORES:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Store limit reached. Each vendor can create a maximum of {MAX_VENDOR_STORES} stores.",
+            )
+
+        sid = "st-" + uuid.uuid4().hex[:10]
+        doc = data.dict()
+        doc.update({
+            "name": name,
+            "address": address,
+            "category_id": category_id,
+            "image": str(data.image or "").strip() or "https://images.unsplash.com/photo-1542838132-92c53300491e?w=400&q=80",
+            "item_categories": list(data.item_categories or []),
+            "id": sid,
+            "vendor_id": current["id"],
+            "rating": 5.0,
+            "is_approved": False,
+            "is_online": True,
+            "created_at": now_iso(),
+            "updated_at": now_iso(),
+        })
+        await db.stores.insert_one(dict(doc))
     return doc
 
 

@@ -63,6 +63,23 @@ jobs:
           assert "def _validate_product_category_color_requirements" in source
           assert "async def _vendor_store_ids(vendor_id: str):" in source
           assert "async def _resolve_vendor_item_category(" in source
+          assert "MAX_VENDOR_STORES = 2" in source
+          tree_for_store_limit = __import__("ast").parse(source)
+          store_create_routes = [
+              node for node in tree_for_store_limit.body
+              if isinstance(node, __import__("ast").AsyncFunctionDef) and node.name == "vendor_create_store"
+          ]
+          assert len(store_create_routes) == 1, "Vendor store creation route must exist exactly once."
+          store_create_source = __import__("ast").get_source_segment(source, store_create_routes[0]) or ""
+          assert (
+              '_require_vendor_type(current, "store")' in store_create_source
+              and "_vendor_store_ids(current[\"id\"])" in store_create_source
+              and "MAX_VENDOR_STORES" in store_create_source
+              and "VENDOR_STORE_CREATE_LOCK" in store_create_source
+              and "async with VENDOR_STORE_CREATE_LOCK" in store_create_source
+              and "status_code=409" in store_create_source
+              and "name = str(data.name or \"\").strip()" in store_create_source
+          ), "Vendor store creation must validate store vendors, reject the third store and normalize required fields."
           assert "def _product_display_images(" in source and "def _with_product_display_images(" in source
           tree = __import__("ast").parse(source)
           image_helpers = [
@@ -888,8 +905,16 @@ jobs:
                   raise SystemExit(f"STOP: Could not isolate {function_name}; no VPS changes made.")
               return live_source[:live_start] + candidate[candidate_start:candidate_end].rstrip() + live_source[live_end:]
 
-          for route_name in ("admin_create_product", "admin_update_product", "vendor_create_product", "vendor_update_product"):
+          for route_name in ("vendor_create_store", "admin_create_product", "admin_update_product", "vendor_create_product", "vendor_update_product"):
               source = replace_product_route(source, candidate_source, route_name)
+
+          if not re.search(r"(?m)^MAX_VENDOR_STORES = 2$", source):
+              store_model_anchor = "class StoreIn(BaseModel):"
+              if source.count(store_model_anchor) != 1:
+                  raise SystemExit("STOP: Could not safely insert the vendor store limit constant; no VPS changes made.")
+              source = source.replace(store_model_anchor, "MAX_VENDOR_STORES = 2\nVENDOR_STORE_CREATE_LOCK = asyncio.Lock()\n\n\n" + store_model_anchor, 1)
+          elif "VENDOR_STORE_CREATE_LOCK = asyncio.Lock()" not in source:
+              source = source.replace("MAX_VENDOR_STORES = 2", "MAX_VENDOR_STORES = 2\nVENDOR_STORE_CREATE_LOCK = asyncio.Lock()", 1)
 
           # Import the Pillow primitives used to build a lightweight PDF invoice.
           if "from PIL import Image, ImageOps, ImageDraw, ImageFont" not in source:

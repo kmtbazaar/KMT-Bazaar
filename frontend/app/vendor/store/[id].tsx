@@ -1176,10 +1176,12 @@ export default function VendorStoreDetail() {
               </View>
             </View>
 
-            {/* Header Title with Right Top Add Button */}
+            {/* Products header and explicit Add Product action */}
             <View style={s.listHeaderRow}>
               <Text style={s.listTitle}>Products ({products.length})</Text>
               <Pressable
+                testID="vendor-store-add-product"
+                accessibilityRole="button"
                 onPress={() => {
                   resetAddForm();
                   setShowAddModal(true);
@@ -1187,6 +1189,7 @@ export default function VendorStoreDetail() {
                 style={s.headerAddBtn}
               >
                 <MaterialCommunityIcons name="plus" size={18} color="#fff" />
+                <Text style={s.headerAddBtnText}>Add Product</Text>
               </Pressable>
             </View>
 
@@ -1265,7 +1268,7 @@ export default function VendorStoreDetail() {
               style={s.inputCompact}
               placeholder="Address"
             />
-            <Text style={s.fieldLabel}>Shop Category</Text>
+            <Text style={s.sectionLabel}>Shop Category</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.itemCategoryRow}>
               {categories.map((category: any) => {
                 const active = editForm.category_id === category.id;
@@ -2161,12 +2164,15 @@ const s = StyleSheet.create({
   listTitle: { fontSize: 18, fontWeight: "800", color: "#000" },
   headerAddBtn: {
     backgroundColor: "#EA580C",
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    minHeight: 36,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 6,
   },
+  headerAddBtnText: { color: "#fff", fontSize: 12, fontWeight: "800" },
 
   // Card Design
   card: {
