@@ -926,8 +926,12 @@ export default function VendorStoreDetail() {
     setSelectedProductId(prod.id);
     const savedVariants = Array.isArray(prod.variants) ? prod.variants : [];
     const primaryVariant = savedVariants[0];
-    const savedProductImages = Array.from(new Set([...(Array.isArray(prod.images) ? prod.images : []), prod.image]
-      .filter((url: any) => typeof url === "string" && url.trim())));
+    const savedProductImageSource: any[] = Array.isArray(prod.gallery_images)
+      ? prod.gallery_images
+      : [...(Array.isArray(prod.images) ? prod.images : []), prod.image];
+    const savedProductImages: string[] = Array.from(new Set<string>(
+      savedProductImageSource.filter((url: any): url is string => typeof url === "string" && !!url.trim())
+    ));
     const selectedCategoryConfig = getProductCategoryConfig(
       categories.find((item: any) => String(item.id) === String(store?.category_id)),
       `${prod.name || ""} ${prod.item_category || ""}`
@@ -957,7 +961,7 @@ export default function VendorStoreDetail() {
       mrp: String(primaryVariant?.mrp ?? prod.mrp ?? prod.price),
       unit: primaryVariant?.unit || prod.unit || "1 pc",
       stock: String(primaryVariant?.stock ?? prod.stock ?? 0),
-      image: editProductImages[0] || prod.image || "",
+      image: editProductImages[0] || "",
       images: editProductImages,
       colors: Array.isArray(prod.colors) ? prod.colors.map((color: any) => String(color)) : [],
       color_images: prod.color_images && typeof prod.color_images === "object" ? prod.color_images : {},
@@ -991,8 +995,14 @@ export default function VendorStoreDetail() {
       else Alert.alert("Product photos required", message);
       return;
     }
-    if (isEditFashionCategory && !(editProductForm.images || []).some((image) => typeof image === "string" && image.trim())) {
-      const message = "Upload at least one product photo. The same gallery will be used for every selected size.";
+    const hasFashionGalleryPhotos = (editProductForm.images || []).some(
+      (image) => typeof image === "string" && image.trim()
+    );
+    const hasFashionColourPhotos = Object.values(editProductForm.color_images || {}).some(
+      (photos: any) => Array.isArray(photos) && photos.some((image: any) => typeof image === "string" && image.trim())
+    );
+    if (isEditFashionCategory && !hasFashionGalleryPhotos && !hasFashionColourPhotos) {
+      const message = "Upload at least one shared product photo or a photo for each selected colour.";
       if (Platform.OS === "web" && typeof window !== "undefined") window.alert(message);
       else Alert.alert("Product photo required", message);
       return;
@@ -1740,7 +1750,7 @@ export default function VendorStoreDetail() {
                     onChange={(colors) => setEditProductForm((current) => ({ ...current, colors }))}
                     imagesByColor={editProductForm.color_images}
                     onImagesChange={(color_images) => setEditProductForm((current) => ({ ...current, color_images }))}
-                    showImageUploads={!isEditFashionCategory}
+                    showImageUploads={true}
                     testID="vendor-store-edit-product-colours" />
                 ) : null
               ) : null}
@@ -1835,8 +1845,8 @@ export default function VendorStoreDetail() {
                   <ProductImagesUploader
                     value={editProductForm.images}
                     onChange={(images) => setEditProductForm((current) => ({ ...current, images, image: images[0] || "" }))}
-                    label="Fashion product photos"
-                    minCount={1}
+                    label="Additional shared photos (optional)"
+                    minCount={0}
                     maxCount={6}
                     allowMultipleSelection
                     testID="vendor-store-edit-product-fashion-photos"

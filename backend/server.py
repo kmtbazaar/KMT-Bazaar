@@ -3639,10 +3639,61 @@ def _product_display_images(image=None, images=None, color_images=None, variants
     return candidates
 
 
+def _product_gallery_images(product):
+    """Return the shared gallery without colour-specific photos.
+
+    Older product documents may already contain colour photos in the images
+    field because display images were previously persisted. Removing URLs
+    still present in a colour map recovers the editable shared gallery.
+    """
+    if not isinstance(product, dict):
+        return []
+
+    colour_urls = set()
+
+    def collect_colour_urls(image_map):
+        if not isinstance(image_map, dict):
+            return
+        for photo_list in image_map.values():
+            if not isinstance(photo_list, list):
+                continue
+            for photo in photo_list:
+                if isinstance(photo, str) and photo.strip():
+                    colour_urls.add(photo.strip())
+                elif isinstance(photo, dict):
+                    url = str(photo.get("url") or photo.get("uri") or photo.get("src") or "").strip()
+                    if url:
+                        colour_urls.add(url)
+
+    collect_colour_urls(product.get("color_images"))
+    for variant in product.get("variants") if isinstance(product.get("variants"), list) else []:
+        if isinstance(variant, dict):
+            collect_colour_urls(variant.get("color_images"))
+
+    gallery = []
+
+    def add_gallery_image(value):
+        if isinstance(value, str):
+            url = value.strip()
+        elif isinstance(value, dict):
+            url = str(value.get("url") or value.get("uri") or value.get("src") or "").strip()
+        else:
+            url = ""
+        if url and url not in colour_urls and url not in gallery:
+            gallery.append(url)
+
+    for value in product.get("images") if isinstance(product.get("images"), list) else []:
+        add_gallery_image(value)
+    add_gallery_image(product.get("image"))
+    return gallery
+
+
 def _with_product_display_images(product):
     if not isinstance(product, dict):
         return product
     result = dict(product)
+    # Keep the editable shared gallery separate from the combined display set.
+    result["gallery_images"] = _product_gallery_images(result)
     display_images = _product_display_images(
         image=result.get("image"),
         images=result.get("images"),
@@ -6397,9 +6448,10 @@ async def vendor_create_product(data: ProductIn, current=Depends(require_roles("
         _apply_product_variants(doc, normalized_variants)
     else:
         doc.pop("variants", None)
+    # Persist only the vendor-managed gallery. The combined display list is
+    # generated for API responses and must never be written back to storage.
     doc["images"] = product_images
     doc["image"] = product_images[0] if product_images else str(data.image or "").strip()
-    doc = _with_product_display_images(doc)
     doc["store_id"] = sid
     doc["category_id"] = store_category_id
     doc.update(
@@ -6415,7 +6467,7 @@ async def vendor_create_product(data: ProductIn, current=Depends(require_roles("
     doc.update({"id": pid, "vendor_id": current["id"]})
     await db.products.insert_one(dict(doc))
     doc.pop("_id", None)
-    return doc
+    return _with_product_display_images(doc)
 
 
 @api.put("/vendor/products/{pid}")
@@ -6475,21 +6527,20 @@ async def vendor_update_product(pid: str, data: ProductIn, current=Depends(requi
         )
         _validate_product_variant_colors(normalized_variants, upd.get("colors", p.get("colors", [])))
         _apply_product_variants(upd, normalized_variants)
-    if data.images is not None and (data.images or str(data.image or "").strip()):
+    if data.images is not None:
         product_images = list(dict.fromkeys(
             image.strip()
             for image in data.images
             if isinstance(image, str) and image.strip()
         ))
         upd["images"] = product_images
-        if product_images:
-            upd["image"] = product_images[0]
-        elif str(data.image or "").strip():
-            upd["image"] = str(data.image).strip()
-        else:
-            upd.pop("image", None)
+        upd["image"] = product_images[0] if product_images else str(data.image or "").strip()
+    elif str(data.image or "").strip():
+        upd["image"] = str(data.image).strip()
+        upd.pop("images", None)
     else:
-        # The product form no longer uploads a main gallery; preserve existing images on edits.
+        # A missing gallery is different from an explicitly empty gallery.
+        # Preserve only when the client omitted both gallery fields.
         upd.pop("images", None)
         upd.pop("image", None)
     upd["store_id"] = p.get("store_id")
@@ -6502,10 +6553,6 @@ async def vendor_update_product(pid: str, data: ProductIn, current=Depends(requi
             data.item_category,
         )
     )
-    display_product = _with_product_display_images({**p, **upd})
-    if display_product.get("images"):
-        upd["images"] = display_product["images"]
-        upd["image"] = display_product["image"]
     if upd.get("mrp") is None:
         upd["mrp"] = upd["price"]
     await db.products.update_one({"id": pid}, {"$set": upd})

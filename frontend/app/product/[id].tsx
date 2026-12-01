@@ -240,11 +240,18 @@ export default function Product() {
       ? p.color_images[productColorImageKey]
       : [];
     const selectedColorImages = selectedVariantColorImages.length ? selectedVariantColorImages : selectedProductColorImages;
-    const sourceImages = selectedColorImages.length
-      ? selectedColorImages
+    const sharedGalleryImages = Array.isArray(p?.gallery_images)
+      ? p.gallery_images
       : [...(Array.isArray(p?.images) ? p.images : []), p?.image];
-    return Array.from(new Set(sourceImages.filter((url: any) => typeof url === "string" && url.trim())));
-  }, [p?.images, p?.image, p?.color_images, selectedVariant?.color_images, selectedColor, categoryConfig.showColors]);
+    const sourceImages = selectedColorImages.length
+      ? [...selectedColorImages, ...sharedGalleryImages]
+      : sharedGalleryImages.length
+        ? sharedGalleryImages
+        : [...(Array.isArray(p?.images) ? p.images : []), p?.image];
+    return Array.from(new Set<string>(
+      sourceImages.filter((url: any): url is string => typeof url === "string" && !!url.trim())
+    ));
+  }, [p?.gallery_images, p?.images, p?.image, p?.color_images, selectedVariant?.color_images, selectedColor, categoryConfig.showColors]);
   // Render one matching copy after the original set so the loop can wrap without reversing direction.
   const carouselImages = useMemo(() => productImages.length > 1 ? [...productImages, ...productImages] : productImages, [productImages]);
 

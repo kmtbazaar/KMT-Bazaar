@@ -40,6 +40,34 @@ function readAttribute(source: any, pattern: RegExp): string {
 export function getProductUnitLabel(product: any): string {
   if (!product || typeof product !== "object") return "";
 
+  const variants = Array.isArray(product.variants) ? product.variants : [];
+  const categoryIdentity = [
+    product.category_name,
+    product.categoryName,
+    product.category,
+    product.store_category,
+    product.item_category,
+  ].filter(Boolean).join(" ");
+  const hasFashionCategory = /(clothing|fashion|apparel|garment|wear|shirt|jeans|textile|kurta|dress|shoe|footwear)/i.test(categoryIdentity);
+  const hasFashionSizeVariant = variants.some((variant: any) => {
+    const unit = valueText(variant?.unit, variant?.unit_label, variant?.pack_size, variant?.size);
+    return /^(XS|S|M|L|XL|XXL|XXXL|[2-6]XL|[5-9]|1[0-4]|2[6-9]|[3-5][0-9]|60|UK\s*\d{1,2}|FREE\s*SIZE|ONE\s*SIZE)$/i.test(unit);
+  });
+  if (variants.length && (hasFashionCategory || hasFashionSizeVariant)) {
+    const sizes: string[] = [];
+    const seenSizes = new Set<string>();
+    for (const variant of variants) {
+      const size = valueText(variant?.unit, variant?.unit_label, variant?.pack_size, variant?.size);
+      const key = size.toLocaleLowerCase();
+      if (size && !seenSizes.has(key)) {
+        seenSizes.add(key);
+        sizes.push(size);
+      }
+    }
+    if (sizes.length > 1) return `Sizes: ${sizes.join(", ")}`;
+    if (sizes.length === 1) return `Size: ${sizes[0]}`;
+  }
+
   const sources = [
     product.attributes,
     product.specifications,
@@ -74,7 +102,6 @@ export function getProductUnitLabel(product: any): string {
   const directLabelIsGeneric = ["standard", "default", "other", "na", "n/a"].includes(directLabel.toLowerCase());
   if (directLabel && !directLabelIsGeneric) return directLabel;
 
-  const variants = Array.isArray(product.variants) ? product.variants : [];
   const preferredVariant = variants.find((variant: any) => variant?.is_default || variant?.is_active)
     || variants.find((variant: any) => valueText(variant?.unit, variant?.unit_label, variant?.pack_size, variant?.size))
     || variants[0];

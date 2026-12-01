@@ -223,7 +223,11 @@ export default function ProductImagesUploader({
   return (
     <View style={s.wrap} testID={testID}>
       <Text style={s.label}>{label}</Text>
-      <Text style={s.helper}>Add at least {minCount} different photos. Up to {maxCount} photos are supported.</Text>
+      <Text style={s.helper}>
+        {minCount > 0
+          ? `Add at least ${minCount} different photos. Up to ${maxCount} photos are supported.`
+          : `Add up to ${maxCount} optional shared photos. Colour-specific photos stay in their own galleries.`}
+      </Text>
 
       <View style={s.grid}>
         {images.map((uri, index) => (
@@ -295,7 +299,11 @@ export default function ProductImagesUploader({
       </View>
 
       <Text style={[s.count, missing > 0 ? s.countWarning : s.countReady]}>
-        {missing > 0 ? `${images.length}/${minCount} required photos added` : `${images.length} photos selected`}
+        {missing > 0
+          ? `${images.length}/${minCount} required photos added`
+          : minCount === 0
+            ? `${images.length} optional photos selected`
+            : `${images.length} photos selected`}
       </Text>
       {!!error && <Text style={s.error}>{error}</Text>}
     </View>

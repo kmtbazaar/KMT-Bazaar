@@ -17,7 +17,11 @@ export default function ProductUnitBadge({
 
   return (
     <View style={[s.badge, compact && s.compactBadge]} testID={testID}>
-      <Text style={[s.text, compact && s.compactText]} numberOfLines={2} ellipsizeMode="tail">
+      <Text
+        style={[s.text, compact && s.compactText]}
+        numberOfLines={value.startsWith("Sizes: ") ? undefined : 2}
+        ellipsizeMode="tail"
+      >
         {value}
       </Text>
     </View>
