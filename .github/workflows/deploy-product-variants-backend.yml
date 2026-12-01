@@ -68,7 +68,7 @@ jobs:
           image_helpers = [
               node for node in tree.body
               if isinstance(node, __import__("ast").FunctionDef)
-              and node.name in {"_product_display_images", "_with_product_display_images"}
+              and node.name in {"_product_display_images", "_product_gallery_images", "_with_product_display_images"}
           ]
           namespace = {}
           exec(compile(__import__("ast").Module(body=image_helpers, type_ignores=[]), "<image-helper-check>", "exec"), namespace)
@@ -85,6 +85,28 @@ jobs:
               "https://cdn.example/black-2.webp",
               "https://cdn.example/blue-1.webp",
           ]
+          assert normalized["gallery_images"] == [], "Colour-specific photos must not be returned as editable shared gallery images."
+          legacy = {
+              "image": "https://cdn.example/shared.webp",
+              "images": [
+                  "https://cdn.example/shared.webp",
+                  "https://cdn.example/red.webp",
+                  "https://cdn.example/blue.webp",
+                  "https://cdn.example/red.webp",
+              ],
+              "color_images": {
+                  "Red": ["https://cdn.example/red.webp"],
+                  "Blue": ["https://cdn.example/blue.webp"],
+              },
+              "variants": [],
+          }
+          legacy_normalized = namespace["_with_product_display_images"](legacy)
+          assert legacy_normalized["gallery_images"] == ["https://cdn.example/shared.webp"]
+          assert legacy_normalized["images"] == [
+              "https://cdn.example/shared.webp",
+              "https://cdn.example/red.webp",
+              "https://cdn.example/blue.webp",
+          ], "Legacy mixed galleries must be deduplicated without losing colour photos."
           print("BACKEND_VARIANT_COLOUR_IMAGES_PRIMARY_GALLERY_VALIDATION_PASS")
           assert "return [_with_product_display_images(product) for product in products]" in source
           assert '_vendor_store_ids(current["id"])' in source
