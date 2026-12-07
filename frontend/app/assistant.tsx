@@ -1,7 +1,7 @@
 import { LocalizedText as Text, LocalizedTextInput as TextInput } from "@/src/LocalizedText";
 import { router } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
-import Animated, { Easing, FadeIn, type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { Easing, FadeInUp, interpolate, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import {
   View,
   StyleSheet,
@@ -28,47 +28,46 @@ type Message = {
 
 type RobotGesture = "idle" | "namaste" | "hello" | "bye";
 
-type AssistantShutterTransitionProps = {
-  progress: SharedValue<number>;
-};
-
-function AssistantShutterBlade({
-  progress,
-  angle,
-}: AssistantShutterTransitionProps & { angle: number }) {
-  const bladeStyle = useAnimatedStyle(() => ({
-    opacity: 1 - progress.value,
-    transform: [
-      { rotate: `${angle}deg` },
-      { scaleX: 1 - progress.value },
-      { scaleY: 1 - progress.value * 0.72 },
-    ],
-  }));
-
-  return <Animated.View pointerEvents="none" style={[styles.shutterBlade, bladeStyle]} />;
-}
-
-function AssistantShutterTransition() {
+function AssistantPortalTransition() {
   const progress = useSharedValue(0);
   const [visible, setVisible] = useState(true);
+
   const backdropStyle = useAnimatedStyle(() => ({
-    opacity: 1 - progress.value,
+    opacity: interpolate(progress.value, [0, 0.72, 1], [1, 0.92, 0]),
   }));
-  const irisStyle = useAnimatedStyle(() => ({
-    opacity: 1 - progress.value,
-    transform: [{ scale: 0.62 + progress.value * 1.28 }],
+  const glowStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0, 0.22, 1], [0.76, 0.52, 0]),
+    transform: [{ scale: interpolate(progress.value, [0, 1], [0.7, 3.6]) }],
   }));
-  const innerIrisStyle = useAnimatedStyle(() => ({
-    opacity: 1 - progress.value,
-    transform: [{ scale: 0.42 + progress.value * 1.7 }],
+  const ringStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0, 0.18, 0.78, 1], [0, 1, 0.62, 0]),
+    transform: [
+      { scale: interpolate(progress.value, [0, 1], [0.22, 5.7]) },
+      { rotate: String(progress.value * 58) + "deg" },
+    ],
+  }));
+  const innerRingStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0, 0.24, 0.72, 1], [0, 0.94, 0.55, 0]),
+    transform: [
+      { scale: interpolate(progress.value, [0, 1], [0.34, 3.1]) },
+      { rotate: String(-progress.value * 78) + "deg" },
+    ],
+  }));
+  const coreStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0, 0.28, 0.78, 1], [0, 1, 0.72, 0]),
+    transform: [{ scale: interpolate(progress.value, [0, 0.5, 1], [0.45, 1.16, 1.9]) }],
+  }));
+  const sparkleStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0, 0.16, 0.78, 1], [0, 1, 0.7, 0]),
+    transform: [{ rotate: String(progress.value * 100) + "deg" }, { scale: 1 + progress.value * 0.35 }],
   }));
 
   useEffect(() => {
     progress.value = withTiming(1, {
-      duration: 920,
+      duration: 760,
       easing: Easing.out(Easing.cubic),
     });
-    const timer = setTimeout(() => setVisible(false), 980);
+    const timer = setTimeout(() => setVisible(false), 820);
     return () => clearTimeout(timer);
   }, []);
 
@@ -77,17 +76,21 @@ function AssistantShutterTransition() {
   return (
     <Animated.View
       pointerEvents="none"
-      style={[styles.shutterOverlay, backdropStyle]}
-      testID="assistant-shutter-transition"
+      style={[styles.portalOverlay, backdropStyle]}
+      testID="assistant-portal-transition"
     >
-      <AssistantShutterBlade progress={progress} angle={0} />
-      <AssistantShutterBlade progress={progress} angle={60} />
-      <AssistantShutterBlade progress={progress} angle={120} />
-      <AssistantShutterBlade progress={progress} angle={180} />
-      <AssistantShutterBlade progress={progress} angle={240} />
-      <AssistantShutterBlade progress={progress} angle={300} />
-      <Animated.View style={[styles.shutterIrisRing, irisStyle]} />
-      <Animated.View style={[styles.shutterInnerRing, innerIrisStyle]} />
+      <Animated.View style={[styles.portalGlow, glowStyle]} />
+      <Animated.View style={[styles.portalRing, ringStyle]}>
+        <View style={styles.portalRingHighlight} />
+      </Animated.View>
+      <Animated.View style={[styles.portalInnerRing, innerRingStyle]} />
+      <Animated.View style={[styles.portalCore, coreStyle]}>
+        <View style={styles.portalCoreHighlight} />
+      </Animated.View>
+      <Animated.View style={[styles.portalSparkle, styles.portalSparkleOne, sparkleStyle]} />
+      <Animated.View style={[styles.portalSparkle, styles.portalSparkleTwo, sparkleStyle]} />
+      <Animated.View style={[styles.portalSparkle, styles.portalSparkleThree, sparkleStyle]} />
+      <Animated.View style={[styles.portalSparkle, styles.portalSparkleFour, sparkleStyle]} />
     </Animated.View>
   );
 }
@@ -478,7 +481,11 @@ export default function AssistantScreen() {
         colors={["rgba(1,8,20,0.78)", "rgba(3,29,46,0.62)", "rgba(1,7,18,0.80)"]}
         style={StyleSheet.absoluteFillObject}
       />
-      <Animated.View entering={FadeIn.duration(520)} style={styles.panel}>
+      <Animated.View
+        entering={FadeInUp.springify().damping(18).stiffness(150)}
+        style={styles.panel}
+        testID="assistant-cinematic-panel"
+      >
       <BlurView intensity={52} tint="dark" style={StyleSheet.absoluteFillObject} />
       <LinearGradient
         pointerEvents="none"
@@ -579,58 +586,117 @@ export default function AssistantScreen() {
         </View>
       </KeyboardAvoidingView>
       </Animated.View>
-      <AssistantShutterTransition />
+      <AssistantPortalTransition />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  shutterOverlay: {
+  portalOverlay: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 1000,
     elevation: 30,
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
-    backgroundColor: "#020814",
+    backgroundColor: "#03150E",
   },
-  shutterBlade: {
+  portalGlow: {
     position: "absolute",
-    left: "-25%",
-    top: "34%",
-    width: "150%",
-    height: "32%",
-    borderRadius: 42,
+    width: 210,
+    height: 210,
+    borderRadius: 105,
+    backgroundColor: "rgba(34,197,94,0.22)",
+    shadowColor: "#22C55E",
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.95,
+    shadowRadius: 54,
+    elevation: 18,
+  },
+  portalRing: {
+    position: "absolute",
+    width: 132,
+    height: 132,
+    borderRadius: 66,
+    borderWidth: 4,
+    borderColor: "#6EE7B7",
+    borderTopColor: "#F97316",
+    borderBottomColor: "#F97316",
+    shadowColor: "#22C55E",
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.95,
+    shadowRadius: 28,
+    elevation: 14,
+  },
+  portalRingHighlight: {
+    position: "absolute",
+    left: 8,
+    top: 8,
+    right: 8,
+    bottom: 8,
+    borderRadius: 58,
     borderWidth: 1,
-    borderColor: "rgba(103,232,249,0.14)",
-    backgroundColor: "#020814",
+    borderColor: "rgba(255,255,255,0.56)",
   },
-  shutterIrisRing: {
+  portalInnerRing: {
     position: "absolute",
-    width: 176,
-    height: 176,
-    borderRadius: 88,
+    width: 86,
+    height: 86,
+    borderRadius: 43,
     borderWidth: 2,
-    borderColor: "rgba(103,232,249,0.92)",
-    shadowColor: "#22D3EE",
+    borderColor: "#FDBA74",
+    borderLeftColor: "#86EFAC",
+    borderRightColor: "#86EFAC",
+    shadowColor: "#F97316",
     shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.8,
-    shadowRadius: 22,
-    elevation: 10,
+    shadowOpacity: 0.85,
+    shadowRadius: 18,
+    elevation: 9,
   },
-  shutterInnerRing: {
+  portalCore: {
     position: "absolute",
-    width: 112,
-    height: 112,
-    borderRadius: 56,
-    borderWidth: 1,
-    borderColor: "rgba(186,230,253,0.78)",
-    shadowColor: "#67E8F9",
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: "#0E7A4A",
+    borderWidth: 2,
+    borderColor: "#D1FAE5",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#22C55E",
     shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.55,
-    shadowRadius: 14,
+    shadowOpacity: 1,
+    shadowRadius: 28,
+    elevation: 16,
+  },
+  portalCoreHighlight: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "#FDBA74",
+    borderWidth: 2,
+    borderColor: "#FFF7ED",
+    shadowColor: "#F97316",
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.9,
+    shadowRadius: 13,
+    elevation: 8,
+  },
+  portalSparkle: {
+    position: "absolute",
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: "#D1FAE5",
+    shadowColor: "#86EFAC",
+    shadowOpacity: 1,
+    shadowRadius: 11,
     elevation: 7,
   },
+  portalSparkleOne: { marginTop: -84, marginLeft: -20 },
+  portalSparkleTwo: { marginTop: 62, marginLeft: 76, backgroundColor: "#FDBA74" },
+  portalSparkleThree: { marginTop: 88, marginLeft: -54 },
+  portalSparkleFour: { marginTop: -42, marginLeft: 92, backgroundColor: "#FDBA74" },
   container: {
     flex: 1,
     alignItems: "center",
