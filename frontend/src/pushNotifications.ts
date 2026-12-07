@@ -23,18 +23,29 @@ async function registerBrowserPush(userId: string, requestPermission: boolean) {
     return { ok: false, message: "This browser does not support push notifications." };
   }
 
-  const config = await api.pushConfig();
-  if (!config.web_push_enabled || !config.web_vapid_public_key) {
-    return { ok: false, message: "Website push is not configured on the server yet." };
-  }
-
+  // Chrome requires requestPermission() to be called directly from the
+  // user's click gesture. Do this BEFORE any network/service-worker awaits;
+  // otherwise the browser may silently suppress the permission prompt.
   let permission = Notification.permission;
-  if (permission !== "granted") {
-    if (!requestPermission) return { ok: false, message: "Notification permission has not been granted." };
+  if (permission === "default" && requestPermission) {
     permission = await Notification.requestPermission();
   }
+  if (permission === "denied") {
+    return {
+      ok: false,
+      message: "Notifications are blocked for kmtbazaar.com. Open the site settings beside the address bar, set Notifications to Allow, then tap Enable again.",
+    };
+  }
   if (permission !== "granted") {
-    return { ok: false, message: "Please allow notifications in your browser settings." };
+    return {
+      ok: false,
+      message: "Tap Enable and choose Allow in your browser notification prompt.",
+    };
+  }
+
+  const config = await api.pushConfig();
+  if (!config.web_push_enabled || !config.web_vapid_public_key) {
+    return { ok: false, message: "Website push is not configured on the server yet. Please contact KMT Bazaar support." };
   }
 
   const registration = await navigator.serviceWorker.register("/push-service-worker.js", { scope: "/" });
