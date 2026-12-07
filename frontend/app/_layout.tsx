@@ -251,7 +251,9 @@ export default function RootLayout() {
                       name="assistant"
                       options={{
                         presentation: "transparentModal",
-                        animation: Platform.OS === "web" ? "none" : "fade",
+                        // Web uses the assistant's branded portal + spring entrance.
+                        // Native opens upward like a full-screen assistant sheet.
+                        animation: Platform.OS === "web" ? "none" : "slide_from_bottom",
                         contentStyle: { backgroundColor: "transparent" },
                       }}
                     />
