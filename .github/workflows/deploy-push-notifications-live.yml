@@ -1,0 +1,203 @@
+name: Deploy KMT Bazaar push notifications to production
+
+on:
+  push:
+    branches:
+      - customer-live
+    paths:
+      - "backend/push_notifications_patch.py"
+      - "backend/requirements.txt"
+      - ".github/workflows/deploy-push-notifications-live.yml"
+  workflow_dispatch:
+    inputs:
+      confirm_live_deploy:
+        description: "Confirm push notification deployment to kmtbazaar.com"
+        required: true
+        type: choice
+        options:
+          - "yes"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kmt-bazaar-push-notifications-backend
+  cancel-in-progress: false
+
+jobs:
+  deploy-push-backend:
+    if: github.event_name != 'workflow_dispatch' || inputs.confirm_live_deploy == 'yes'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: customer-live
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Validate backend patch against production branch
+        run: |
+          python -m py_compile backend/push_notifications_patch.py
+          python backend/push_notifications_patch.py --check backend/server.py
+
+      - name: Check Hostinger SSH configuration
+        env:
+          HOSTINGER_HOST: ${{ secrets.HOSTINGER_HOST }}
+          HOSTINGER_USER: ${{ secrets.HOSTINGER_USER }}
+          HOSTINGER_SSH_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [ -n "$HOSTINGER_HOST" ] || missing+=("HOSTINGER_HOST")
+          [ -n "$HOSTINGER_USER" ] || missing+=("HOSTINGER_USER")
+          [ -n "$HOSTINGER_SSH_KEY" ] || missing+=("HOSTINGER_SSH_KEY")
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing repository Actions secrets: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Configure SSH
+        id: ssh
+        env:
+          HOSTINGER_HOST: ${{ secrets.HOSTINGER_HOST }}
+          HOSTINGER_SSH_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
+          HOSTINGER_PORT: ${{ secrets.HOSTINGER_PORT }}
+        run: |
+          set -euo pipefail
+          PORT="${HOSTINGER_PORT:-22}"
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$HOSTINGER_SSH_KEY" > "$HOME/.ssh/kmt_bazaar_push_key"
+          chmod 600 "$HOME/.ssh/kmt_bazaar_push_key"
+          ssh-keyscan -p "$PORT" -H "$HOSTINGER_HOST" >> "$HOME/.ssh/known_hosts" 2>/dev/null
+          printf 'port=%s\n' "$PORT" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy backend with backup and health-check rollback
+        timeout-minutes: 8
+        env:
+          HOSTINGER_HOST: ${{ secrets.HOSTINGER_HOST }}
+          HOSTINGER_USER: ${{ secrets.HOSTINGER_USER }}
+          HOSTINGER_PORT: ${{ steps.ssh.outputs.port }}
+          DEPLOY_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          DEST="${HOSTINGER_USER}@${HOSTINGER_HOST}"
+          CANDIDATE="/tmp/kmt-push-notifications-${DEPLOY_SHA}.py"
+          scp -o BatchMode=yes -o ConnectTimeout=15 \
+            -i "$HOME/.ssh/kmt_bazaar_push_key" -P "$HOSTINGER_PORT" \
+            backend/push_notifications_patch.py "$DEST:$CANDIDATE"
+          ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
+            -i "$HOME/.ssh/kmt_bazaar_push_key" -p "$HOSTINGER_PORT" "$DEST" \
+            "DEPLOY_SHA='$DEPLOY_SHA' CANDIDATE='$CANDIDATE' bash -s" <<'REMOTE'
+          set -Eeuo pipefail
+          exec 9>/run/kmt-bazaar-com-backend-deploy.lock
+          flock -n 9 || { echo "STOP: Another backend deployment is running."; exit 1; }
+
+          BACKEND=/root/KMT-Bazaar-com/backend
+          TARGET="$BACKEND/server.py"
+          VENV_PY="$BACKEND/venv/bin/python"
+          ENV_FILE="$BACKEND/.env"
+          BACKUP=/root/kmtbazaar-backend-backup-current.py
+          test -s "$TARGET"
+          test -s "$CANDIDATE"
+          test -x "$VENV_PY"
+          test -f "$ENV_FILE"
+          cp -a "$TARGET" "$BACKUP"
+
+          rollback() {
+            echo "PUSH_BACKEND_ROLLBACK_START"
+            cp -a "$BACKUP" "$TARGET"
+            systemctl restart kmt-bazaar-com.service || true
+            echo "PUSH_BACKEND_BACKUP=$BACKUP"
+          }
+          trap 'rm -f "$CANDIDATE"' EXIT
+
+          if ! "$VENV_PY" -m pip install --disable-pip-version-check pywebpush==2.5.0; then
+            echo "PUSH_DEPENDENCY_INSTALL_FAIL"
+            exit 1
+          fi
+
+          # Create a stable VAPID P-256 key once; never rotate an existing key here.
+          if ! "$VENV_PY" - "$ENV_FILE" <<'PY'
+          import base64
+          import sys
+          from pathlib import Path
+          from cryptography.hazmat.primitives import serialization
+          from cryptography.hazmat.primitives.asymmetric import ec
+
+          env_path = Path(sys.argv[1])
+          lines = env_path.read_text(encoding="utf-8").splitlines()
+          values = {}
+          for line in lines:
+              item = line.strip()
+              if not item or item.startswith("#") or "=" not in item:
+                  continue
+              key, _, value = item.partition("=")
+              values[key.strip()] = value.strip().strip('"').strip("'")
+          public = values.get("WEB_PUSH_VAPID_PUBLIC_KEY", "")
+          private = values.get("WEB_PUSH_VAPID_PRIVATE_KEY_B64", "")
+          if bool(public) != bool(private):
+              raise SystemExit("VAPID configuration is partial; refusing to overwrite.")
+          additions = []
+          if not public:
+              key = ec.generate_private_key(ec.SECP256R1())
+              pem = key.private_bytes(
+                  serialization.Encoding.PEM,
+                  serialization.PrivateFormat.PKCS8,
+                  serialization.NoEncryption(),
+              )
+              numbers = key.public_key().public_numbers()
+              raw = b"\x04" + numbers.x.to_bytes(32, "big") + numbers.y.to_bytes(32, "big")
+              additions.extend([
+                  "WEB_PUSH_VAPID_PUBLIC_KEY=" + base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii"),
+                  "WEB_PUSH_VAPID_PRIVATE_KEY_B64=" + base64.b64encode(pem).decode("ascii"),
+              ])
+              print("WEB_PUSH_VAPID_KEYPAIR_CREATED=YES")
+          else:
+              print("WEB_PUSH_VAPID_KEYPAIR_CREATED=NO (existing key retained)")
+          if not values.get("WEB_PUSH_VAPID_SUBJECT"):
+              additions.append("WEB_PUSH_VAPID_SUBJECT=mailto:admin@kmtbazaar.com")
+          if additions:
+              with env_path.open("a", encoding="utf-8") as stream:
+                  stream.write("\n" + "\n".join(additions) + "\n")
+          PY
+          then
+            echo "PUSH_VAPID_CONFIGURATION_FAIL"
+            exit 1
+          fi
+          chmod 600 "$ENV_FILE"
+
+          if ! "$VENV_PY" "$CANDIDATE" "$TARGET"; then
+            rollback
+            exit 1
+          fi
+          if ! "$VENV_PY" -m py_compile "$TARGET"; then
+            rollback
+            exit 1
+          fi
+          if ! systemctl restart kmt-bazaar-com.service; then
+            rollback
+            exit 1
+          fi
+
+          READY=0
+          for ATTEMPT in $(seq 1 12); do
+            if systemctl is-active --quiet kmt-bazaar-com.service \
+              && curl -fsS --max-time 10 http://127.0.0.1:8001/api/products >/dev/null 2>&1; then
+              READY=1
+              break
+            fi
+            sleep 5
+          done
+          if [ "$READY" -ne 1 ]; then
+            journalctl -u kmt-bazaar-com.service -n 80 --no-pager || true
+            rollback
+            exit 1
+          fi
+
+          echo "PUSH_BACKEND_HEALTH_CHECK_PASS"
+          echo "PUSH_BACKEND_BACKUP=$BACKUP"
+          echo "DEPLOYED_COMMIT=$DEPLOY_SHA"
+          REMOTE
