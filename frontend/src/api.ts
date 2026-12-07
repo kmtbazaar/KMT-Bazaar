@@ -952,4 +952,27 @@ export const api = {
     apiFetch(`/notifications/${id}/read`, {
       method: "POST",
     }),
+
+  pushConfig: () =>
+    apiFetch<{
+      web_push_enabled: boolean;
+      web_vapid_public_key?: string | null;
+      expo_push_enabled: boolean;
+    }>("/notifications/push-config"),
+
+  registerPushSubscription: (payload: {
+    platform: "web" | "expo";
+    token?: string;
+    subscription?: Record<string, any>;
+  }) =>
+    apiFetch<{ ok: boolean; id: string; platform: "web" | "expo" }>(
+      "/notifications/push-subscriptions",
+      { method: "POST", body: JSON.stringify(payload) }
+    ),
+
+  unregisterPushSubscription: (subscriptionId: string) =>
+    apiFetch<{ ok: boolean }>("/notifications/push-subscriptions/unregister", {
+      method: "POST",
+      body: JSON.stringify({ subscription_id: subscriptionId }),
+    }),
 };

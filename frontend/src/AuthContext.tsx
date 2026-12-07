@@ -25,6 +25,7 @@ import {
   User,
   GoogleLoginResult,
 } from "./api";
+import { registerPushNotifications, unregisterPushNotifications } from "./pushNotifications";
 
 interface AuthCtx {
   user: User | null;
@@ -258,6 +259,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => window.removeEventListener("pageshow", handlePageShow);
   }, [bootstrap]);
 
+  // Re-register silently only after the customer has already granted permission.
+  useEffect(() => {
+    if (loading || !user || user.role !== "customer") return;
+    let active = true;
+    void registerPushNotifications(user.id, false).then(result => {
+      if (active && result.ok) console.info("[push] Customer device registered.");
+    });
+    return () => { active = false; };
+  }, [loading, user?.id, user?.role]);
+
   // Browser idle timeout: activity extends the server cookie and the local timer.
   useEffect(() => {
     if (Platform.OS !== "web" || loading || !user) return;
@@ -487,6 +498,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return r;
   };
   const logout = async () => {
+    if (user?.role === "customer") await unregisterPushNotifications(user.id);
     if (Platform.OS === "web") {
       // Prevent an in-flight idle timer from showing an expiry notice during explicit logout.
       expiryInProgress.current = true;
