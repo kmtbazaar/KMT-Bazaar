@@ -21,6 +21,8 @@ on:
       - "frontend/src/api.ts"
       - "frontend/src/CartContext.tsx"
       - "frontend/src/AuthContext.tsx"
+      - "frontend/src/pushNotifications.ts"
+      - "frontend/app/notifications.tsx"
       - "frontend/src/components/AnimatedBrandLogo.tsx"
       - "frontend/src/utils/formatRupees.ts"
       - "frontend/app/orders/index.tsx"
