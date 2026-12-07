@@ -12,9 +12,12 @@ import * as THREE from "three";
 import { GLView, type ExpoWebGLRenderingContext } from "expo-gl";
 import RobotAvatar from "./RobotAvatar";
 
+type RobotGesture = "idle" | "namaste" | "hello" | "bye";
+
 type RobotCompanion3DProps = {
   size?: number;
   talking?: boolean;
+  gesture?: RobotGesture;
   onActivate?: () => void;
   style?: StyleProp<ViewStyle>;
   interactive?: boolean;
@@ -485,6 +488,7 @@ function animateBoyPose(
 export default function RobotCompanion3D({
   size = 108,
   talking = false,
+  gesture = "idle",
   onActivate,
   style,
   interactive = true,
@@ -495,6 +499,7 @@ export default function RobotCompanion3D({
   const activateRef = useRef(onActivate);
   const talkingRef = useRef(talking);
   const idleGestureRef = useRef(idleGesture);
+  const gestureRef = useRef<RobotGesture>(gesture);
   const [webglFailed, setWebglFailed] = useState(false);
 
   useEffect(() => {
@@ -508,6 +513,10 @@ export default function RobotCompanion3D({
   useEffect(() => {
     idleGestureRef.current = idleGesture;
   }, [idleGesture]);
+
+  useEffect(() => {
+    gestureRef.current = gesture;
+  }, [gesture]);
 
   useEffect(() => {
     if (Platform.OS !== "web" || webglFailed) return;
@@ -544,7 +553,7 @@ export default function RobotCompanion3D({
       renderer.domElement.style.pointerEvents = interactive ? "auto" : "none";
       renderer.domElement.style.cursor = "grab";
       renderer.domElement.setAttribute("role", "button");
-      renderer.domElement.setAttribute("aria-label", "KMT Bazaar 3D robot assistant. Drag to rotate or tap to open the assistant.");
+      renderer.domElement.setAttribute("aria-label", "KMT Bazaar 3D boy assistant. Drag to rotate or tap to open the assistant.");
       renderer.domElement.tabIndex = 0;
       host.appendChild(renderer.domElement);
 
@@ -665,57 +674,17 @@ export default function RobotCompanion3D({
         if (frameNow - lastRenderedAt < 1000 / 60) return;
         lastRenderedAt = frameNow;
         const elapsed = clock.getElapsedTime();
-        const robot = state.robot as THREE.Group;
-        const head = state.head as THREE.Group;
-        const arms = state.armPivots as THREE.Group[];
-        const legs = state.legPivots as THREE.Group[];
         const greeting = performance.now() < greetingUntil;
-        robot.position.y = Math.sin(elapsed * 2.1) * 0.035 + (greeting ? Math.abs(Math.sin(elapsed * 10)) * 0.035 : 0);
-        robot.rotation.y += (targetYaw + Math.sin(elapsed * 0.42) * 0.035 - robot.rotation.y) * 0.075;
-        robot.rotation.x += (targetPitch - robot.rotation.x) * 0.12;
-        head.rotation.y = Math.sin(elapsed * 1.15) * 0.075;
-        head.rotation.x = greeting
-          ? -0.17 + Math.sin(elapsed * 9) * 0.055
-          : Math.sin(elapsed * 1.6) * 0.025;
-        const wavePhase = elapsed % 8.2;
-        const idleWave = idleGestureRef.current && wavePhase > 5.3 && wavePhase < 7.25;
-        arms[0].rotation.z = -0.08 + Math.sin(elapsed * 2.0) * 0.035 +
-          (idleWave ? Math.sin(elapsed * 4.5) * 0.1 : 0);
-        arms[1].rotation.z = greeting
-          ? 2.2 + Math.sin(elapsed * 14) * 0.24
-          : idleWave
-            ? 1.75 + Math.sin(elapsed * 12) * 0.22
-            : 0.08 - Math.sin(elapsed * 2.0) * 0.035;
-        const hands = state.handPivots as THREE.Group[];
-        hands[1].rotation.x = (greeting || idleWave) ? Math.sin(elapsed * 12) * 0.28 : 0;
-        hands[1].rotation.z = (greeting || idleWave) ? Math.sin(elapsed * 12) * 0.14 : 0;
-        hands[0].rotation.z = idleWave ? Math.sin(elapsed * 3.2) * 0.08 : 0;
-        legs[0].rotation.x = Math.sin(elapsed * 1.6) * 0.025;
-        legs[1].rotation.x = -Math.sin(elapsed * 1.6) * 0.025;
-
-        const glow = talkingRef.current
-          ? 1.7 + Math.sin(elapsed * 12) * 0.45
-          : 1.75 + Math.sin(elapsed * 2.3) * 0.24;
-        const blinkPhase = elapsed % 5.1;
-        const blink = blinkPhase > 4.82 && blinkPhase < 4.96 ? 0.08 : 1;
-        (state.eyeWhites as THREE.Mesh[]).forEach((eye) => {
-          eye.scale.y = 1.12 * blink;
-        });
-        const eyes = state.eyeIrises as THREE.Mesh[];
-        eyes.forEach((eye) => {
-          eye.scale.y = 1.05 * blink;
-          (eye.material as THREE.MeshStandardMaterial).emissiveIntensity = glow;
-        });
-        (state.eyePupils as THREE.Mesh[]).forEach((pupil) => {
-          pupil.scale.y = blink;
-        });
-        (state.eyeHighlights as THREE.Mesh[]).forEach((highlight) => {
-          highlight.scale.y = blink;
-        });
-        (state.chestCore as THREE.Mesh).rotation.z = elapsed * 0.34;
-        (state.mouth as THREE.Mesh).scale.x = talkingRef.current
-          ? 0.82 + Math.abs(Math.sin(elapsed * 11)) * 0.55
-          : 1;
+        animateBoyPose(
+          state,
+          elapsed,
+          greeting,
+          idleGestureRef.current,
+          gestureRef.current,
+          talkingRef.current,
+          targetYaw,
+          targetPitch
+        );
         renderer.render(scene, camera);
       };
       animate();
@@ -767,7 +736,7 @@ export default function RobotCompanion3D({
         ref={hostRef}
         testID="login-ai-assistant"
         accessibilityRole="button"
-        accessibilityLabel="KMT Bazaar 3D robot assistant. Drag to rotate or tap to open."
+        accessibilityLabel="KMT Bazaar 3D boy assistant. Drag to rotate or tap to open."
         style={[styles.stage, { width: size, height: Math.round(size * 1.22) }, style]}
       />
     );
@@ -780,6 +749,7 @@ export default function RobotCompanion3D({
       onActivate={onActivate}
       interactive={interactive}
       idleGesture={idleGesture}
+      gesture={gesture}
       style={style}
     />
   );
@@ -799,6 +769,7 @@ type NativeRobotStageProps = {
   onActivate?: () => void;
   interactive: boolean;
   idleGesture: boolean;
+  gesture: RobotGesture;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -808,6 +779,7 @@ function NativeRobotStage({
   onActivate,
   interactive,
   idleGesture,
+  gesture,
   style,
 }: NativeRobotStageProps) {
   const [failed, setFailed] = useState(false);
@@ -815,6 +787,7 @@ function NativeRobotStage({
   const activateRef = useRef(onActivate);
   const talkingRef = useRef(talking);
   const idleGestureRef = useRef(idleGesture);
+  const gestureRef = useRef<RobotGesture>(gesture);
   const greetingUntilRef = useRef(0);
   const activationTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const controlsRef = useRef({
@@ -835,6 +808,10 @@ function NativeRobotStage({
   useEffect(() => {
     idleGestureRef.current = idleGesture;
   }, [idleGesture]);
+
+  useEffect(() => {
+    gestureRef.current = gesture;
+  }, [gesture]);
 
   useEffect(() => () => {
     const resources = resourcesRef.current;
@@ -936,60 +913,17 @@ function NativeRobotStage({
         if (frameNow - lastRenderedAt < 1000 / 60) return;
         lastRenderedAt = frameNow;
         const elapsed = clock.getElapsedTime();
-        const robot = state.robot as THREE.Group;
-        const head = state.head as THREE.Group;
-        const arms = state.armPivots as THREE.Group[];
-        const legs = state.legPivots as THREE.Group[];
         const greeting = performance.now() < greetingUntilRef.current;
-        robot.position.y = Math.sin(elapsed * 2.1) * 0.035 + (greeting ? Math.abs(Math.sin(elapsed * 10)) * 0.035 : 0);
-        robot.rotation.y += (
-          controlsRef.current.yaw +
-          Math.sin(elapsed * 0.42) * 0.035 -
-          robot.rotation.y
-        ) * 0.075;
-        robot.rotation.x += (controlsRef.current.pitch - robot.rotation.x) * 0.12;
-        head.rotation.y = Math.sin(elapsed * 1.15) * 0.075;
-        head.rotation.x = greeting
-          ? -0.17 + Math.sin(elapsed * 9) * 0.055
-          : Math.sin(elapsed * 1.6) * 0.025;
-        const wavePhase = elapsed % 8.2;
-        const idleWave = idleGestureRef.current && wavePhase > 5.3 && wavePhase < 7.25;
-        arms[0].rotation.z = -0.08 + Math.sin(elapsed * 2.0) * 0.035 +
-          (idleWave ? Math.sin(elapsed * 4.5) * 0.1 : 0);
-        arms[1].rotation.z = greeting
-          ? 2.2 + Math.sin(elapsed * 14) * 0.24
-          : idleWave
-            ? 1.75 + Math.sin(elapsed * 12) * 0.22
-            : 0.08 - Math.sin(elapsed * 2.0) * 0.035;
-        const hands = state.handPivots as THREE.Group[];
-        hands[1].rotation.x = (greeting || idleWave) ? Math.sin(elapsed * 12) * 0.28 : 0;
-        hands[1].rotation.z = (greeting || idleWave) ? Math.sin(elapsed * 12) * 0.14 : 0;
-        hands[0].rotation.z = idleWave ? Math.sin(elapsed * 3.2) * 0.08 : 0;
-        legs[0].rotation.x = Math.sin(elapsed * 1.6) * 0.025;
-        legs[1].rotation.x = -Math.sin(elapsed * 1.6) * 0.025;
-
-        const glow = talkingRef.current
-          ? 1.7 + Math.sin(elapsed * 12) * 0.45
-          : 1.75 + Math.sin(elapsed * 2.3) * 0.24;
-        const blinkPhase = elapsed % 5.1;
-        const blink = blinkPhase > 4.82 && blinkPhase < 4.96 ? 0.08 : 1;
-        (state.eyeWhites as THREE.Mesh[]).forEach((eye) => {
-          eye.scale.y = 1.12 * blink;
-        });
-        (state.eyeIrises as THREE.Mesh[]).forEach((eye) => {
-          eye.scale.y = 1.05 * blink;
-          (eye.material as THREE.MeshStandardMaterial).emissiveIntensity = glow;
-        });
-        (state.eyePupils as THREE.Mesh[]).forEach((pupil) => {
-          pupil.scale.y = blink;
-        });
-        (state.eyeHighlights as THREE.Mesh[]).forEach((highlight) => {
-          highlight.scale.y = blink;
-        });
-        (state.chestCore as THREE.Mesh).rotation.z = elapsed * 0.34;
-        (state.mouth as THREE.Mesh).scale.x = talkingRef.current
-          ? 0.82 + Math.abs(Math.sin(elapsed * 11)) * 0.55
-          : 1;
+        animateBoyPose(
+          state,
+          elapsed,
+          greeting,
+          idleGestureRef.current,
+          gestureRef.current,
+          talkingRef.current,
+          controlsRef.current.yaw,
+          controlsRef.current.pitch
+        );
         renderer.render(scene, camera);
         gl.endFrameEXP();
 
@@ -1025,7 +959,7 @@ function NativeRobotStage({
       {...(interactive ? panResponder.panHandlers : {})}
       pointerEvents={interactive ? "auto" : "none"}
       accessibilityRole="button"
-      accessibilityLabel="KMT Bazaar 3D robot assistant. Drag to rotate or tap to open."
+      accessibilityLabel="KMT Bazaar 3D boy assistant. Drag to rotate or tap to open."
       testID="kmt-robot-3d-native"
       style={[styles.stage, { width: size, height: Math.round(size * 1.22) }, style]}
     >
