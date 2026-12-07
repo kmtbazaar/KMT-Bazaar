@@ -7,17 +7,36 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import Animated, { FadeInUp } from "react-native-reanimated";
 import { api } from "@/src/api";
+import { useAuth } from "@/src/AuthContext";
+import { registerPushNotifications } from "@/src/pushNotifications";
 import { COLORS, RADIUS, SPACING } from "@/src/theme";
 
 const ICON: Record<string, string> = { order: "package-variant", promo: "tag-outline", delivery: "moped" };
 
 export default function Notifications() {
   const router = useRouter();
+  const { user } = useAuth();
   const [list, setList] = useState<any[]>([]);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushMessage, setPushMessage] = useState("");
+  const [pushEnabled, setPushEnabled] = useState(false);
 
   useFocusEffect(useCallback(() => {
     (async () => { try { setList(await api.notifications()); } catch {} })();
   }, []));
+
+  const onEnablePush = async () => {
+    if (!user?.id || user.role !== "customer") return;
+    setPushBusy(true);
+    setPushMessage("");
+    try {
+      const result = await registerPushNotifications(user.id, true);
+      setPushEnabled(result.ok);
+      setPushMessage(result.message);
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   const onTap = async (n: any) => {
     if (!n.read) { await api.markNotifRead(n.id); setList((p) => p.map((x) => x.id === n.id ? { ...x, read: true } : x)); }
@@ -30,6 +49,23 @@ export default function Notifications() {
         <Text style={s.title}>Notifications</Text>
         <View style={{ width: 22 }} />
       </View>
+      {user?.role === "customer" && (
+        <View style={s.pushCard} testID="enable-push-notifications-card">
+          <View style={s.pushIcon}>
+            <MaterialCommunityIcons name={pushEnabled ? "bell-check" : "bell-ring-outline"} size={22} color="#15803D" />
+          </View>
+          <View style={s.pushCopy}>
+            <Text style={s.pushTitle}>Order updates on this device</Text>
+            <Text style={s.pushSub}>Get an alert when your order is confirmed or out for delivery.</Text>
+            {pushMessage ? <Text style={s.pushMessage}>{pushMessage}</Text> : null}
+          </View>
+          <Pressable testID="enable-push-notifications" accessibilityRole="button"
+            disabled={pushBusy || pushEnabled} onPress={onEnablePush}
+            style={[s.pushButton, (pushBusy || pushEnabled) && s.pushButtonDisabled]}>
+            <Text style={s.pushButtonText}>{pushBusy ? "Enabling…" : pushEnabled ? "Enabled" : "Enable"}</Text>
+          </Pressable>
+        </View>
+      )}
       <FlatList
         data={list}
         keyExtractor={(it) => it.id}
@@ -59,6 +95,15 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.surfaceSecondary },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: SPACING.lg, paddingVertical: SPACING.md, backgroundColor: "#fff" },
   title: { fontSize: 18, fontWeight: "800", color: COLORS.text },
+  pushCard: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: SPACING.lg, marginTop: SPACING.md, padding: 12, borderRadius: RADIUS.md, borderWidth: 1, borderColor: "#BBF7D0", backgroundColor: "#F0FDF4" },
+  pushIcon: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: "#DCFCE7" },
+  pushCopy: { flex: 1, minWidth: 0 },
+  pushTitle: { color: "#14532D", fontWeight: "800", fontSize: 13 },
+  pushSub: { color: "#166534", fontSize: 11, marginTop: 2 },
+  pushMessage: { color: "#166534", fontSize: 11, marginTop: 4 },
+  pushButton: { backgroundColor: "#15803D", paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10 },
+  pushButtonDisabled: { opacity: 0.65 },
+  pushButtonText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
   card: { flexDirection: "row", gap: 12, backgroundColor: "#fff", padding: 14, marginBottom: 8, borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.border, alignItems: "flex-start" },
   cardUnread: { backgroundColor: COLORS.brandLight, borderColor: COLORS.brand },
   iconWrap: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
