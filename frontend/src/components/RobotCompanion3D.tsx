@@ -225,6 +225,18 @@ function buildRobot() {
     sneaker.rotation.x = -0.035;
     const sneakerSole = add(new THREE.BoxGeometry(0.252, 0.04, 0.37), sole, leg, 0, -0.558, 0.105);
     sneakerSole.rotation.x = -0.035;
+    const tongue = makeRoundedPanel(0.12, 0.11, 0.018, shoeAccent, 0.025);
+    tongue.position.set(0, -0.402, 0.16);
+    tongue.rotation.x = -0.08;
+    leg.add(tongue);
+    [-0.035, 0, 0.035].forEach((laceY, index) => {
+      const laceCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.055, -0.39 + laceY, 0.238),
+        new THREE.Vector3(0, -0.382 + laceY, 0.25),
+        new THREE.Vector3(0.055, -0.39 + laceY, 0.238),
+      ]);
+      add(new THREE.TubeGeometry(laceCurve, 10, 0.006, 6, false), index === 1 ? orange : shoeAccent, leg, 0, 0, 0);
+    });
     const toeAccent = makeRoundedPanel(0.15, 0.055, 0.018, orange, 0.022);
     toeAccent.position.set(0, -0.455, 0.29);
     leg.add(toeAccent);
@@ -647,7 +659,8 @@ export default function RobotCompanion3D({
         antialias: true,
         powerPreference: "low-power",
       });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.15));
+      // Slightly sharper rendering while keeping the real-time mascot lightweight.
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.28));
       renderer.setClearColor(0x000000, 0);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -664,16 +677,19 @@ export default function RobotCompanion3D({
       renderer.domElement.tabIndex = 0;
       host.appendChild(renderer.domElement);
 
-      scene.add(new THREE.HemisphereLight(0xd9f6ff, 0x172337, 2.0));
-      const keyLight = new THREE.DirectionalLight(0xffffff, 3.0);
-      keyLight.position.set(-3, 4, 5);
+      scene.add(new THREE.HemisphereLight(0xffe9d2, 0x1d392e, 1.9));
+      const keyLight = new THREE.DirectionalLight(0xfff1dc, 3.15);
+      keyLight.position.set(-3.2, 4.6, 5.4);
       scene.add(keyLight);
-      const cyanLight = new THREE.PointLight(0x27dfff, 2.8, 5);
-      cyanLight.position.set(2.2, 1.8, 2.3);
-      scene.add(cyanLight);
-      const warmLight = new THREE.PointLight(0xffa24a, 1.6, 4);
-      warmLight.position.set(-2.1, 0.75, 1.2);
-      scene.add(warmLight);
+      const fillLight = new THREE.DirectionalLight(0xd7fff0, 1.25);
+      fillLight.position.set(3.2, 2.1, 3.4);
+      scene.add(fillLight);
+      const rimLight = new THREE.PointLight(0xffa24a, 1.9, 5.5);
+      rimLight.position.set(-2.2, 2.4, -1.2);
+      scene.add(rimLight);
+      const greenBounce = new THREE.PointLight(0x49cf8b, 0.75, 4.4);
+      greenBounce.position.set(1.8, 0.7, 2.1);
+      scene.add(greenBounce);
 
       const built = buildRobot();
       const root = built.root;
@@ -995,16 +1011,19 @@ function NativeRobotStage({
       const camera = new THREE.PerspectiveCamera(29, width / height, 0.1, 30);
       camera.position.set(0, 1.25, 5.25);
       camera.lookAt(0, 1.23, 0);
-      scene.add(new THREE.HemisphereLight(0xd9f6ff, 0x172337, 2.0));
-      const keyLight = new THREE.DirectionalLight(0xffffff, 3.0);
-      keyLight.position.set(-3, 4, 5);
+      scene.add(new THREE.HemisphereLight(0xffe9d2, 0x1d392e, 1.9));
+      const keyLight = new THREE.DirectionalLight(0xfff1dc, 3.15);
+      keyLight.position.set(-3.2, 4.6, 5.4);
       scene.add(keyLight);
-      const cyanLight = new THREE.PointLight(0x27dfff, 2.8, 5);
-      cyanLight.position.set(2.2, 1.8, 2.3);
-      scene.add(cyanLight);
-      const warmLight = new THREE.PointLight(0xffa24a, 1.6, 4);
-      warmLight.position.set(-2.1, 0.75, 1.2);
-      scene.add(warmLight);
+      const fillLight = new THREE.DirectionalLight(0xd7fff0, 1.25);
+      fillLight.position.set(3.2, 2.1, 3.4);
+      scene.add(fillLight);
+      const rimLight = new THREE.PointLight(0xffa24a, 1.9, 5.5);
+      rimLight.position.set(-2.2, 2.4, -1.2);
+      scene.add(rimLight);
+      const greenBounce = new THREE.PointLight(0x49cf8b, 0.75, 4.4);
+      greenBounce.position.set(1.8, 0.7, 2.1);
+      scene.add(greenBounce);
 
       const built = buildRobot();
       scene.add(built.root);
