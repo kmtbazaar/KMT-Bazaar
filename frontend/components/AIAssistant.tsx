@@ -11,6 +11,7 @@ import Animated, {
   withRepeat,
   withTiming,
   withSequence,
+  withSpring,
 } from "react-native-reanimated";
 
 export default function AIAssistant({ embedded = false, compact = false }: { embedded?: boolean; compact?: boolean }) {
@@ -18,8 +19,13 @@ export default function AIAssistant({ embedded = false, compact = false }: { emb
   const scanPosition = useSharedValue(0);
   const framePulse = useSharedValue(0.55);
   const floatOffset = useSharedValue(0);
+  const popScale = useSharedValue(0.72);
 
   useEffect(() => {
+    popScale.value = withSequence(
+      withSpring(1.12, { damping: 10, stiffness: 180, mass: 0.7 }),
+      withSpring(1, { damping: 13, stiffness: 145, mass: 0.8 })
+    );
     scanPosition.value = withRepeat(
       withTiming(1, { duration: 2100, easing: Easing.inOut(Easing.ease) }),
       -1,
@@ -46,6 +52,7 @@ export default function AIAssistant({ embedded = false, compact = false }: { emb
       cancelAnimation(scanPosition);
       cancelAnimation(framePulse);
       cancelAnimation(floatOffset);
+      cancelAnimation(popScale);
     };
   }, []);
 
@@ -60,7 +67,10 @@ export default function AIAssistant({ embedded = false, compact = false }: { emb
   }), [embedded, compact]);
 
   const robotStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: floatOffset.value }, ...(embedded ? [{ scale: 2 }] : [])],
+    transform: [
+      { translateY: floatOffset.value },
+      { scale: popScale.value * (embedded ? 2 : 1) },
+    ],
   }), [embedded, compact]);
 
   return (
@@ -93,6 +103,7 @@ export default function AIAssistant({ embedded = false, compact = false }: { emb
           size={76}
           style={embedded ? styles.embeddedRobot : compact ? styles.compactRobot : undefined}
           interactive={true}
+          idleGesture={true}
           fallbackOrbit={false}
           onActivate={() => router.push("/assistant")}
         />
