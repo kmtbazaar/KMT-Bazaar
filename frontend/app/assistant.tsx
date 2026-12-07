@@ -26,6 +26,8 @@ type Message = {
   isUser: boolean;
 };
 
+type RobotGesture = "idle" | "namaste" | "hello" | "bye";
+
 type AssistantShutterTransitionProps = {
   progress: SharedValue<number>;
 };
@@ -99,6 +101,8 @@ export default function AssistantScreen() {
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState("");
+  const [robotGesture, setRobotGesture] = useState<RobotGesture>("idle");
+  const gestureResetRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const voiceModeRef = useRef(false);
   const mediaRecorderRef = useRef<any>(null);
   const mediaStreamRef = useRef<any>(null);
@@ -454,6 +458,19 @@ export default function AssistantScreen() {
     }
   };
 
+  const playRobotGesture = (nextGesture: RobotGesture) => {
+    if (gestureResetRef.current) clearTimeout(gestureResetRef.current);
+    setRobotGesture(nextGesture);
+    gestureResetRef.current = setTimeout(() => {
+      setRobotGesture("idle");
+      gestureResetRef.current = null;
+    }, 2700);
+  };
+
+  useEffect(() => () => {
+    if (gestureResetRef.current) clearTimeout(gestureResetRef.current);
+  }, []);
+
   return (
     <SafeAreaView style={[styles.container, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 10 }]} edges={[]}>
       <LinearGradient
@@ -473,6 +490,8 @@ export default function AssistantScreen() {
       {/* Holographic live assistant header */}
       <BotHeader
         talking={typing || listening || speaking}
+        gesture={robotGesture}
+        onGesture={playRobotGesture}
         onRobotPress={handleActionPress}
       />
 
