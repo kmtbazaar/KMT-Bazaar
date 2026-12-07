@@ -67,15 +67,44 @@ function buildRobot() {
   // A friendly, full-body 3D boy mascot for KMT Bazaar.
   const skin = new THREE.MeshPhysicalMaterial({
     color: 0xc98d68,
-    roughness: 0.66,
+    roughness: 0.58,
     metalness: 0,
-    clearcoat: 0.12,
-    clearcoatRoughness: 0.55,
+    clearcoat: 0.24,
+    clearcoatRoughness: 0.48,
+    sheen: 0.2,
+    sheenRoughness: 0.82,
+    sheenColor: new THREE.Color(0xf4b18b),
   });
-  const skinLight = new THREE.MeshStandardMaterial({ color: 0xe0ad88, roughness: 0.7 });
-  const hair = new THREE.MeshStandardMaterial({ color: 0x211a18, roughness: 0.82 });
-  const hairLight = new THREE.MeshStandardMaterial({ color: 0x38251e, roughness: 0.78 });
-  const eyeWhite = new THREE.MeshStandardMaterial({ color: 0xfffdf8, roughness: 0.25 });
+  const skinLight = new THREE.MeshPhysicalMaterial({
+    color: 0xe0ad88,
+    roughness: 0.54,
+    metalness: 0,
+    clearcoat: 0.16,
+  });
+  const hair = new THREE.MeshPhysicalMaterial({
+    color: 0x211a18,
+    roughness: 0.64,
+    metalness: 0.02,
+    clearcoat: 0.22,
+    clearcoatRoughness: 0.58,
+  });
+  const hairLight = new THREE.MeshPhysicalMaterial({
+    color: 0x493027,
+    roughness: 0.6,
+    metalness: 0.01,
+    clearcoat: 0.24,
+  });
+  const hairGlint = new THREE.MeshStandardMaterial({
+    color: 0x80503a,
+    roughness: 0.46,
+    metalness: 0.01,
+  });
+  const eyeWhite = new THREE.MeshPhysicalMaterial({
+    color: 0xfffdf8,
+    roughness: 0.16,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.14,
+  });
   const irisMaterial = new THREE.MeshStandardMaterial({
     color: 0x57331e,
     emissive: 0x120704,
@@ -90,7 +119,11 @@ function buildRobot() {
     opacity: 0.25,
     roughness: 0.8,
   });
-  const smileMaterial = new THREE.MeshStandardMaterial({ color: 0x75433b, roughness: 0.7 });
+  const smileMaterial = new THREE.MeshStandardMaterial({ color: 0x75433b, roughness: 0.62 });
+  const lipHighlight = new THREE.MeshStandardMaterial({ color: 0xa85b59, roughness: 0.58 });
+  const teethMaterial = new THREE.MeshPhysicalMaterial({ color: 0xfff7e8, roughness: 0.24, clearcoat: 0.5 });
+  const fabricHighlight = new THREE.MeshStandardMaterial({ color: 0x229667, roughness: 0.72 });
+  const shoeAccent = new THREE.MeshStandardMaterial({ color: 0xeff3ee, roughness: 0.42 });
   const shirt = new THREE.MeshPhysicalMaterial({
     color: 0x11734b,
     roughness: 0.52,
@@ -133,9 +166,10 @@ function buildRobot() {
     roughness: 0.35,
   });
   const materials: THREE.Material[] = [
-    skin, skinLight, hair, hairLight, eyeWhite, irisMaterial, pupilMaterial,
-    browMaterial, cheekMaterial, smileMaterial, shirt, shirtShadow, orange,
-    white, pants, pantsLight, shoe, sole, badgeDark, badgeGlow, accentGreen,
+    skin, skinLight, hair, hairLight, hairGlint, eyeWhite, irisMaterial, pupilMaterial,
+    browMaterial, cheekMaterial, smileMaterial, lipHighlight, teethMaterial, fabricHighlight,
+    shoeAccent, shirt, shirtShadow, orange, white, pants, pantsLight, shoe, sole,
+    badgeDark, badgeGlow, accentGreen,
   ];
 
   const add = (
