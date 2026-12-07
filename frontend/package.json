@@ -54,7 +54,9 @@
     "expo-crypto": "~15.0.9",
     "three": "^0.180.0",
     "expo-location": "~19.0.8",
-    "expo-gl": "~16.0.10"
+    "expo-gl": "~16.0.10",
+    "expo-device": "~8.0.10",
+    "expo-notifications": "~0.32.17"
   },
   "devDependencies": {
     "@types/react": "~19.1.0",
