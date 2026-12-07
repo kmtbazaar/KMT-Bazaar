@@ -246,7 +246,7 @@ function buildRobot() {
     elbow.position.set(0, -0.31, 0);
     arm.add(elbow);
     elbowPivots.push(elbow);
-    const elbowJoint = add(new THREE.SphereGeometry(0.078, 18, 14), skin, elbow, 0, 0, 0);
+    add(new THREE.SphereGeometry(0.078, 18, 14), skin, elbow, 0, 0, 0);
 
     capsule(elbow, skin, 0.073, 0.22, 0, -0.15, 0.015, 18);
     const wrist = add(new THREE.TorusGeometry(0.067, 0.009, 7, 22), orange, elbow, 0, -0.29, 0.015);
