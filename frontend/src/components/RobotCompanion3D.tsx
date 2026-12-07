@@ -245,6 +245,28 @@ function buildRobot() {
   const placket = makeRoundedPanel(0.035, 0.27, 0.018, shirtShadow, 0.012);
   placket.position.set(0, 1.42, 0.219);
   robot.add(placket);
+
+  // Tiny fabric buttons, a stitched pocket and soft seam lines add a tailored finish.
+  [1.49, 1.43, 1.37].forEach((y) => {
+    add(new THREE.SphereGeometry(0.012, 12, 10), orange, robot, 0, y, 0.238);
+  });
+  const pocket = makeRoundedPanel(0.115, 0.12, 0.012, fabricHighlight, 0.018);
+  pocket.position.set(-0.16, 1.25, 0.222);
+  robot.add(pocket);
+  const pocketEdge = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.215, 1.31, 0.235),
+    new THREE.Vector3(-0.16, 1.30, 0.237),
+    new THREE.Vector3(-0.105, 1.31, 0.235),
+  ]);
+  add(new THREE.TubeGeometry(pocketEdge, 12, 0.004, 6, false), orange, robot, 0, 0, 0);
+  const shoulderSeam = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.22, 1.53, 0.16),
+    new THREE.Vector3(-0.1, 1.57, 0.19),
+    new THREE.Vector3(0, 1.575, 0.19),
+    new THREE.Vector3(0.1, 1.57, 0.19),
+    new THREE.Vector3(0.22, 1.53, 0.16),
+  ]);
+  add(new THREE.TubeGeometry(shoulderSeam, 22, 0.006, 6, false), fabricHighlight, robot, 0, 0, 0);
   const badge = makeRoundedPanel(0.19, 0.145, 0.028, badgeDark, 0.035);
   badge.position.set(0.115, 1.25, 0.224);
   robot.add(badge);
@@ -326,6 +348,30 @@ function buildRobot() {
   fringeMiddle.scale.set(1.1, 0.5, 0.42);
   const fringeRight = add(new THREE.SphereGeometry(0.11, 22, 16), hairLight, head, 0.13, 0.115, 0.265);
   fringeRight.scale.set(1.18, 0.5, 0.42);
+
+  // Layered curved locks catch the key light and make the hairstyle read as soft hair.
+  const forelockCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.24, 0.13, 0.265),
+    new THREE.Vector3(-0.16, 0.24, 0.325),
+    new THREE.Vector3(-0.04, 0.27, 0.333),
+    new THREE.Vector3(0.075, 0.235, 0.325),
+    new THREE.Vector3(0.19, 0.13, 0.27),
+  ]);
+  add(new THREE.TubeGeometry(forelockCurve, 28, 0.032, 10, false), hairLight, head, 0, 0, 0);
+  const hairStrandOne = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.21, 0.15, 0.286),
+    new THREE.Vector3(-0.13, 0.205, 0.348),
+    new THREE.Vector3(-0.02, 0.22, 0.35),
+  ]);
+  add(new THREE.TubeGeometry(hairStrandOne, 16, 0.006, 6, false), hairGlint, head, 0, 0, 0);
+  const hairStrandTwo = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.035, 0.245, 0.342),
+    new THREE.Vector3(0.12, 0.205, 0.345),
+    new THREE.Vector3(0.21, 0.12, 0.29),
+  ]);
+  add(new THREE.TubeGeometry(hairStrandTwo, 16, 0.005, 6, false), hairGlint, head, 0, 0, 0);
+  const crownCurl = add(new THREE.SphereGeometry(0.105, 22, 16), hair, head, 0.16, 0.255, -0.03);
+  crownCurl.scale.set(1.15, 0.68, 0.92);
   const sideLockLeft = add(new THREE.SphereGeometry(0.1, 18, 14), hair, head, -0.295, -0.045, 0.04);
   sideLockLeft.scale.set(0.48, 0.86, 0.54);
   const sideLockRight = add(new THREE.SphereGeometry(0.1, 18, 14), hair, head, 0.295, -0.045, 0.04);
@@ -349,10 +395,23 @@ function buildRobot() {
     brow.position.set(side * 0.12, 0.09, 0.345);
     brow.rotation.z = side * 0.08;
     head.add(brow);
+    const browArc = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.065, 0.091, 0.356),
+      new THREE.Vector3(side * 0.12, 0.112, 0.36),
+      new THREE.Vector3(side * 0.175, 0.091, 0.352),
+    ]);
+    add(new THREE.TubeGeometry(browArc, 12, 0.007, 7, false), hairLight, head, 0, 0, 0);
 
-    const whiteEye = add(new THREE.SphereGeometry(0.071, 22, 18), eyeWhite, head, side * 0.12, 0.012, 0.337);
-    whiteEye.scale.set(0.92, 1.04, 0.38);
+    const whiteEye = add(new THREE.SphereGeometry(0.078, 28, 22), eyeWhite, head, side * 0.12, 0.012, 0.337);
+    whiteEye.scale.set(0.94, 1.04, 0.4);
     eyeWhites.push(whiteEye);
+    const upperLidCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.19, 0.022, 0.354),
+      new THREE.Vector3(side * 0.15, 0.064, 0.365),
+      new THREE.Vector3(side * 0.105, 0.069, 0.366),
+      new THREE.Vector3(side * 0.055, 0.03, 0.356),
+    ]);
+    add(new THREE.TubeGeometry(upperLidCurve, 16, 0.006, 6, false), skinLight, head, 0, 0, 0);
 
     const iris = add(new THREE.SphereGeometry(0.038, 20, 16), irisMaterial, head, side * 0.12, 0.008, 0.365);
     iris.scale.set(0.9, 1.03, 0.45);
@@ -370,8 +429,14 @@ function buildRobot() {
     cheek.scale.set(1.05, 0.48, 0.28);
   });
 
-  const nose = add(new THREE.SphereGeometry(0.03, 18, 14), skinLight, head, 0, -0.055, 0.374);
-  nose.scale.set(0.76, 0.82, 0.72);
+  const noseBridge = add(new THREE.SphereGeometry(0.044, 20, 16), skin, head, 0, -0.025, 0.345);
+  noseBridge.scale.set(0.48, 1.42, 0.55);
+  const nose = add(new THREE.SphereGeometry(0.033, 22, 16), skinLight, head, 0, -0.055, 0.382);
+  nose.scale.set(0.8, 0.82, 0.74);
+  [-1, 1].forEach((side) => {
+    const nostril = add(new THREE.SphereGeometry(0.008, 10, 8), smileMaterial, head, side * 0.017, -0.067, 0.403);
+    nostril.scale.set(1, 0.7, 0.55);
+  });
   const smileCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-0.07, -0.145, 0.344),
     new THREE.Vector3(-0.038, -0.17, 0.362),
@@ -380,6 +445,14 @@ function buildRobot() {
     new THREE.Vector3(0.07, -0.145, 0.344),
   ]);
   const mouth = add(new THREE.TubeGeometry(smileCurve, 18, 0.009, 8, false), smileMaterial, head, 0, 0, 0);
+  const lowerLipCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.045, -0.181, 0.356),
+    new THREE.Vector3(0, -0.194, 0.366),
+    new THREE.Vector3(0.045, -0.181, 0.356),
+  ]);
+  add(new THREE.TubeGeometry(lowerLipCurve, 12, 0.006, 6, false), lipHighlight, head, 0, 0, 0);
+  const teeth = add(new THREE.SphereGeometry(0.035, 18, 12), teethMaterial, head, 0, -0.153, 0.353);
+  teeth.scale.set(1.32, 0.18, 0.18);
 
   // Subtle floating KMT halo and floor shadow, rather than a robotic body.
   const floorShadow = new THREE.Mesh(
