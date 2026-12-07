@@ -28,25 +28,26 @@ export default function RobotAvatar({
   const orbitRotation = useSharedValue(0);
   const floatOffset = useSharedValue(0);
   const mouthPulse = useSharedValue(0.25);
+  const blinkScale = useSharedValue(1);
 
   useEffect(() => {
     lightPulse.value = withRepeat(
       withSequence(
-        withTiming(1, { duration: 760, easing: Easing.inOut(Easing.ease) }),
-        withTiming(0.5, { duration: 760, easing: Easing.inOut(Easing.ease) })
+        withTiming(1, { duration: 900, easing: Easing.inOut(Easing.ease) }),
+        withTiming(0.5, { duration: 900, easing: Easing.inOut(Easing.ease) })
       ),
       -1,
       false
     );
     orbitRotation.value = withRepeat(
-      withTiming(360, { duration: 8200, easing: Easing.linear }),
+      withTiming(360, { duration: 11000, easing: Easing.linear }),
       -1,
       false
     );
     floatOffset.value = withRepeat(
       withSequence(
-        withTiming(-size * 0.018, { duration: 1350, easing: Easing.inOut(Easing.ease) }),
-        withTiming(size * 0.018, { duration: 1350, easing: Easing.inOut(Easing.ease) })
+        withTiming(-size * 0.018, { duration: 1500, easing: Easing.inOut(Easing.ease) }),
+        withTiming(size * 0.018, { duration: 1500, easing: Easing.inOut(Easing.ease) })
       ),
       -1,
       true
@@ -59,38 +60,46 @@ export default function RobotAvatar({
       -1,
       false
     );
+    blinkScale.value = withRepeat(
+      withSequence(
+        withTiming(0.08, { duration: 85, easing: Easing.out(Easing.quad) }),
+        withTiming(1, { duration: 125, easing: Easing.out(Easing.quad) }),
+        withTiming(1, { duration: 2900 })
+      ),
+      -1,
+      false
+    );
 
     return () => {
       cancelAnimation(lightPulse);
       cancelAnimation(orbitRotation);
       cancelAnimation(floatOffset);
       cancelAnimation(mouthPulse);
+      cancelAnimation(blinkScale);
     };
   }, [size]);
 
   const orbitStyle = useAnimatedStyle(() => ({
-    opacity: 0.42 + lightPulse.value * 0.52,
-    transform: [{ rotate: `${orbitRotation.value}deg` }],
+    opacity: 0.36 + lightPulse.value * 0.45,
+    transform: [{ rotate: String(orbitRotation.value) + "deg" }],
   }));
 
-  const headStyle = useAnimatedStyle(() => ({
+  const floatStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: floatOffset.value }],
-    shadowOpacity: 0.46 + lightPulse.value * 0.48,
   }));
 
   const eyeStyle = useAnimatedStyle(() => ({
-    opacity: 0.62 + lightPulse.value * 0.38,
-    shadowOpacity: 0.62 + lightPulse.value * 0.38,
+    transform: [{ scaleY: blinkScale.value }],
   }));
 
   const mouthStyle = useAnimatedStyle(() => ({
-    opacity: talking ? 0.55 + mouthPulse.value * 0.45 : 0.72,
-    transform: [{ scaleX: talking ? 0.55 + mouthPulse.value * 0.65 : 1 }],
+    opacity: talking ? 0.55 + mouthPulse.value * 0.45 : 0.78,
+    transform: [{ scaleX: talking ? 0.6 + mouthPulse.value * 0.58 : 1 }],
   }), [talking]);
 
   const unit = size;
-  const headWidth = unit * 0.62;
-  const headHeight = unit * 0.54;
+  const headWidth = unit * 0.53;
+  const headHeight = unit * 0.55;
 
   return (
     <View style={[{ width: unit, height: unit }, styles.container, style]}>
@@ -108,221 +117,97 @@ export default function RobotAvatar({
             orbitStyle,
           ]}
         >
-          <View style={[styles.orbitBlue, { width: unit * 0.055, height: unit * 0.055, borderRadius: unit * 0.03, top: unit * 0.12, right: unit * 0.16 }]} />
-          <View style={[styles.orbitAmber, { width: unit * 0.043, height: unit * 0.043, borderRadius: unit * 0.025, bottom: unit * 0.15, left: unit * 0.13 }]} />
+          <View style={[styles.orbitGreen, { width: unit * 0.05, height: unit * 0.05, borderRadius: unit * 0.03, top: unit * 0.12, right: unit * 0.16 }]} />
+          <View style={[styles.orbitOrange, { width: unit * 0.043, height: unit * 0.043, borderRadius: unit * 0.025, bottom: unit * 0.15, left: unit * 0.13 }]} />
         </Animated.View>
       )}
 
-      <View
-        pointerEvents="none"
-        style={[
-          styles.body,
-          {
-            width: unit * 0.43,
-            height: unit * 0.24,
-            bottom: unit * 0.075,
-            borderRadius: unit * 0.12,
-          },
-        ]}
-      >
-        <LinearGradient
-          colors={["#164E63", "#0B1E33", "#101827"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={[styles.bodyFace, { borderRadius: unit * 0.12 }]}
+      <Animated.View pointerEvents="none" style={[styles.character, floatStyle]}>
+        <View style={[styles.body, { width: unit * 0.48, height: unit * 0.36, bottom: unit * 0.07, borderRadius: unit * 0.17 }]}>
+          <LinearGradient
+            colors={["#1A9B65", "#0F6846", "#0A4935"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[styles.bodyFace, { borderRadius: unit * 0.17 }]}
+          >
+            <View style={[styles.shirtCollar, { width: unit * 0.18, height: unit * 0.07, borderRadius: unit * 0.04 }]} />
+            <View style={[styles.shirtMark, { width: unit * 0.09, height: unit * 0.055, borderRadius: unit * 0.02 }]} />
+          </LinearGradient>
+        </View>
+
+        <View style={[styles.neck, { width: unit * 0.13, height: unit * 0.13, top: unit * 0.48, borderRadius: unit * 0.055 }]} />
+
+        <View
+          style={[
+            styles.head,
+            {
+              width: headWidth,
+              height: headHeight,
+              borderRadius: unit * 0.24,
+              top: unit * 0.13,
+            },
+          ]}
         >
-          <View style={[styles.chestPanel, { width: unit * 0.19, height: unit * 0.075, borderRadius: unit * 0.04 }]}>
-            <Animated.View style={[styles.chestCore, { width: unit * 0.045, height: unit * 0.045, borderRadius: unit * 0.025 }, eyeStyle]} />
+          <View style={[styles.ear, { width: unit * 0.075, height: unit * 0.12, left: -unit * 0.027, top: unit * 0.23 }]} />
+          <View style={[styles.ear, { width: unit * 0.075, height: unit * 0.12, right: -unit * 0.027, top: unit * 0.23 }]} />
+          <View style={[styles.face, { borderRadius: unit * 0.21 }]}>
+            <View style={[styles.hairCap, { height: headHeight * 0.34, borderTopLeftRadius: unit * 0.24, borderTopRightRadius: unit * 0.24 }]} />
+            <View style={styles.fringeOne} />
+            <View style={styles.fringeTwo} />
+            <View style={styles.eyes}>
+              <Animated.View style={[styles.eye, eyeStyle]}>
+                <View style={styles.pupil} />
+                <View style={styles.eyeGlint} />
+              </Animated.View>
+              <Animated.View style={[styles.eye, eyeStyle]}>
+                <View style={styles.pupil} />
+                <View style={styles.eyeGlint} />
+              </Animated.View>
+            </View>
+            <View style={styles.nose} />
+            <Animated.View style={[styles.smile, mouthStyle]} />
+            <View style={styles.cheekLeft} />
+            <View style={styles.cheekRight} />
           </View>
-        </LinearGradient>
-      </View>
-
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          styles.head,
-          {
-            width: headWidth,
-            height: headHeight,
-            borderRadius: unit * 0.19,
-            top: unit * 0.19,
-            borderWidth: Math.max(1.2, unit * 0.016),
-          },
-          headStyle,
-        ]}
-      >
-        <LinearGradient
-          colors={["#15566A", "#0B243B", "#091321"]}
-          start={{ x: 0.05, y: 0 }}
-          end={{ x: 0.95, y: 1 }}
-          style={[styles.headFace, { borderRadius: unit * 0.18 }]}
-        >
-          <View style={[styles.antennaStem, { width: Math.max(2, unit * 0.018), height: unit * 0.105, top: -unit * 0.105 }]} />
-          <Animated.View style={[styles.antennaLight, { width: unit * 0.085, height: unit * 0.085, borderRadius: unit * 0.05, top: -unit * 0.15 }, eyeStyle]} />
-          <View style={[styles.sidePanel, styles.leftPanel, { width: unit * 0.09, height: unit * 0.19, borderRadius: unit * 0.045, left: -unit * 0.065 }]} />
-          <View style={[styles.sidePanel, styles.rightPanel, { width: unit * 0.09, height: unit * 0.19, borderRadius: unit * 0.045, right: -unit * 0.065 }]} />
-
-          <View style={[styles.visor, { width: unit * 0.44, height: unit * 0.22, borderRadius: unit * 0.075, marginTop: unit * 0.075 }]}>
-            <Animated.View style={[styles.eye, { width: unit * 0.065, height: unit * 0.105, borderRadius: unit * 0.04 }, eyeStyle]} />
-            <Animated.View style={[styles.eye, { width: unit * 0.065, height: unit * 0.105, borderRadius: unit * 0.04 }, eyeStyle]} />
-          </View>
-
-          <Animated.View style={[styles.mouthLight, { width: unit * 0.17, height: Math.max(2, unit * 0.018), borderRadius: unit * 0.02, marginTop: unit * 0.055 }, mouthStyle]} />
-          <View style={[styles.faceStatus, { width: unit * 0.035, height: unit * 0.035, borderRadius: unit * 0.02, bottom: unit * 0.075, right: unit * 0.085 }]} />
-        </LinearGradient>
+        </View>
       </Animated.View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  container: { alignItems: "center", justifyContent: "center" },
+  character: { width: "100%", height: "100%", alignItems: "center", justifyContent: "center" },
   orbit: {
     position: "absolute",
-    borderColor: "rgba(34, 211, 238, 0.18)",
-    borderTopColor: "#67E8F9",
-    borderBottomColor: "#F59E0B",
-    shadowColor: "#06B6D4",
+    borderColor: "rgba(34,197,94,0.16)",
+    borderTopColor: "#6EE7B7",
+    borderBottomColor: "#FB923C",
+    shadowColor: "#16A34A",
     shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.85,
+    shadowOpacity: 0.62,
     shadowRadius: 10,
     elevation: 7,
   },
-  orbitBlue: {
-    position: "absolute",
-    backgroundColor: "#67E8F9",
-    shadowColor: "#22D3EE",
-    shadowOpacity: 1,
-    shadowRadius: 7,
-    elevation: 5,
-  },
-  orbitAmber: {
-    position: "absolute",
-    backgroundColor: "#FDBA74",
-    shadowColor: "#F97316",
-    shadowOpacity: 1,
-    shadowRadius: 6,
-    elevation: 4,
-  },
-  body: {
-    position: "absolute",
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1.2,
-    borderColor: "rgba(125, 211, 252, 0.8)",
-    overflow: "hidden",
-    shadowColor: "#0EA5E9",
-    shadowOpacity: 0.6,
-    shadowRadius: 9,
-    elevation: 7,
-  },
-  bodyFace: {
-    width: "100%",
-    height: "100%",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  chestPanel: {
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(3, 16, 30, 0.95)",
-    borderWidth: 1,
-    borderColor: "rgba(34, 211, 238, 0.5)",
-  },
-  chestCore: {
-    backgroundColor: "#67E8F9",
-    shadowColor: "#22D3EE",
-    shadowOpacity: 1,
-    shadowRadius: 8,
-    elevation: 5,
-  },
-  head: {
-    position: "absolute",
-    alignItems: "center",
-    justifyContent: "center",
-    borderColor: "rgba(125, 211, 252, 0.98)",
-    backgroundColor: "#0B1E33",
-    shadowColor: "#0EA5E9",
-    shadowOffset: { width: 0, height: 0 },
-    shadowRadius: 12,
-    elevation: 10,
-    zIndex: 2,
-  },
-  headFace: {
-    width: "100%",
-    height: "100%",
-    alignItems: "center",
-    justifyContent: "flex-start",
-    overflow: "visible",
-  },
-  antennaStem: {
-    position: "absolute",
-    alignSelf: "center",
-    backgroundColor: "#67E8F9",
-    shadowColor: "#22D3EE",
-    shadowOpacity: 1,
-    shadowRadius: 6,
-    elevation: 5,
-  },
-  antennaLight: {
-    position: "absolute",
-    alignSelf: "center",
-    backgroundColor: "#FBBF24",
-    borderWidth: 1,
-    borderColor: "#FEF3C7",
-    shadowColor: "#F59E0B",
-    shadowOpacity: 1,
-    shadowRadius: 9,
-    elevation: 7,
-  },
-  sidePanel: {
-    position: "absolute",
-    top: "38%",
-    backgroundColor: "#155E75",
-    borderWidth: 1,
-    borderColor: "#67E8F9",
-    shadowColor: "#22D3EE",
-    shadowOpacity: 0.75,
-    shadowRadius: 5,
-    elevation: 5,
-  },
-  leftPanel: {},
-  rightPanel: {},
-  visor: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-evenly",
-    backgroundColor: "#020817",
-    borderWidth: 1.2,
-    borderColor: "rgba(103, 232, 249, 0.76)",
-    shadowColor: "#22D3EE",
-    shadowOpacity: 0.8,
-    shadowRadius: 7,
-    elevation: 6,
-  },
-  eye: {
-    backgroundColor: "#67E8F9",
-    shadowColor: "#22D3EE",
-    shadowOpacity: 1,
-    shadowRadius: 10,
-    elevation: 7,
-  },
-  mouthLight: {
-    backgroundColor: "#FDBA74",
-    shadowColor: "#F97316",
-    shadowOpacity: 0.95,
-    shadowRadius: 7,
-    elevation: 5,
-  },
-  faceStatus: {
-    position: "absolute",
-    backgroundColor: "#34D399",
-    shadowColor: "#34D399",
-    shadowOpacity: 1,
-    shadowRadius: 5,
-    elevation: 4,
-  },
+  orbitGreen: { position: "absolute", backgroundColor: "#6EE7B7", shadowColor: "#22C55E", shadowOpacity: 0.9, shadowRadius: 7, elevation: 5 },
+  orbitOrange: { position: "absolute", backgroundColor: "#FDBA74", shadowColor: "#F97316", shadowOpacity: 0.9, shadowRadius: 6, elevation: 5 },
+  body: { position: "absolute", alignItems: "center", justifyContent: "center", overflow: "hidden", elevation: 5 },
+  bodyFace: { width: "100%", height: "100%", alignItems: "center", justifyContent: "center" },
+  shirtCollar: { position: "absolute", top: "10%", borderWidth: 2, borderColor: "#F8A052", backgroundColor: "#0D4D36" },
+  shirtMark: { position: "absolute", right: "20%", top: "42%", borderWidth: 1, borderColor: "#FDBA74", backgroundColor: "#F47B28" },
+  neck: { position: "absolute", backgroundColor: "#C98D68", zIndex: 1 },
+  head: { position: "absolute", alignItems: "center", justifyContent: "center", backgroundColor: "#211A18", zIndex: 2, elevation: 7 },
+  face: { width: "94%", height: "94%", alignItems: "center", justifyContent: "center", backgroundColor: "#C98D68", overflow: "hidden" },
+  ear: { position: "absolute", backgroundColor: "#C98D68", borderRadius: 9, zIndex: -1 },
+  hairCap: { position: "absolute", top: 0, left: 0, right: 0, backgroundColor: "#211A18" },
+  fringeOne: { position: "absolute", top: "14%", left: "16%", width: "34%", height: "20%", borderRadius: 18, backgroundColor: "#38251E", transform: [{ rotate: "-12deg" }] },
+  fringeTwo: { position: "absolute", top: "10%", right: "18%", width: "30%", height: "19%", borderRadius: 18, backgroundColor: "#211A18", transform: [{ rotate: "12deg" }] },
+  eyes: { width: "64%", flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: "12%" },
+  eye: { width: "31%", height: "23%", minHeight: 6, borderRadius: 20, backgroundColor: "#FFFEF9", alignItems: "center", justifyContent: "center" },
+  pupil: { width: "48%", height: "72%", borderRadius: 20, backgroundColor: "#3F281C" },
+  eyeGlint: { position: "absolute", width: 3, height: 3, borderRadius: 2, backgroundColor: "#FFFFFF", top: "20%", right: "25%" },
+  nose: { width: "8%", height: "8%", borderRadius: 10, backgroundColor: "#DDA27E", marginTop: "1%" },
+  smile: { width: "22%", height: 4, borderBottomWidth: 2, borderBottomColor: "#75433B", borderRadius: 8, marginTop: "4%" },
+  cheekLeft: { position: "absolute", left: "10%", bottom: "25%", width: "14%", height: "7%", borderRadius: 10, backgroundColor: "rgba(233,137,131,0.34)" },
+  cheekRight: { position: "absolute", right: "10%", bottom: "25%", width: "14%", height: "7%", borderRadius: 10, backgroundColor: "rgba(233,137,131,0.34)" },
 });
