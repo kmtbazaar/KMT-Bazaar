@@ -2,8 +2,6 @@ import { LocalizedText as Text } from "@/src/LocalizedText";
 import { useEffect, useState, useRef } from "react";
 import {
   View,
-  Image,
-  Animated,
   TouchableOpacity,
   StyleSheet,
   SafeAreaView,
@@ -15,17 +13,12 @@ import { router } from "expo-router";
 import { useLanguage } from "../src/LanguageContext";
 import ParticleLogoSplash from "../src/components/ParticleLogoSplash";
 import RobotAvatar from "../src/components/RobotAvatar";
-import VoiceGif from "../assets/images/voice.gif";
 
 const { width } = Dimensions.get("window");
 
 export default function Index() {
   const [showAssistant, setShowAssistant] = useState(false);
   const { hasSelectedLanguage, selectLanguage, isLanguageReady } = useLanguage();
-  const assistantSize = Math.min(width * 0.68, 252);
-
-  // Smooth Fade-In Animation for Screen Load
-  const fadeAnim = useRef(new Animated.Value(0)).current;
   const welcomeAudioRef = useRef<HTMLAudioElement | null>(null);
   const welcomeAudioFailedRef = useRef(false);
   const [greetingPlaying, setGreetingPlaying] = useState(false);
@@ -103,20 +96,28 @@ export default function Index() {
     };
   }, [showAssistant]);
 
+  const continueWithLanguage = async (language: "hi" | "en") => {
+    try {
+      await selectLanguage(language);
+      router.replace("/(tabs)/home");
+    } catch (error) {
+      console.warn("[language] Could not save the selected language", error);
+    }
+  };
+
   useEffect(() => {
     if (!isLanguageReady) return;
-    // Allow the full smooth particle assembly and final logo reveal.
+    // Keep the particle-logo reveal, then send returning visitors straight to the storefront.
     const timer = setTimeout(() => {
+      if (hasSelectedLanguage) {
+        router.replace("/(tabs)/home");
+        return;
+      }
       setShowAssistant(true);
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: 800,
-        useNativeDriver: true,
-      }).start();
     }, 6000);
 
     return () => clearTimeout(timer);
-  }, [isLanguageReady]);
+  }, [isLanguageReady, hasSelectedLanguage]);
 
   // First-time visitors choose their language before entering the site.
   if (showAssistant && !hasSelectedLanguage) {
@@ -134,12 +135,12 @@ export default function Index() {
             </TouchableOpacity>
             {greetingNeedsTap && <Text style={styles.greetingPrompt}>स्वागत सुनने के लिए assistant पर टैप करें</Text>}
             <View style={{ width: "100%", gap: 14 }}>
-              <TouchableOpacity activeOpacity={0.85} style={styles.primaryBtnWrapper} onPress={() => { playWelcomeGreeting(); void selectLanguage("hi"); }}>
+              <TouchableOpacity activeOpacity={0.85} style={styles.primaryBtnWrapper} onPress={() => { void continueWithLanguage("hi"); }}>
                 <View style={[styles.primaryGradientBtn, { backgroundColor: "#0D9488" }]}>
                   <Text style={styles.primaryBtnText}>हिन्दी में आगे बढ़ें</Text>
                 </View>
               </TouchableOpacity>
-              <TouchableOpacity activeOpacity={0.85} style={styles.primaryBtnWrapper} onPress={() => { playWelcomeGreeting(); void selectLanguage("en"); }}>
+              <TouchableOpacity activeOpacity={0.85} style={styles.primaryBtnWrapper} onPress={() => { void continueWithLanguage("en"); }}>
                 <View style={styles.primaryGradientBtn}>
                   <Text style={styles.primaryBtnText}>Continue in English</Text>
                 </View>
@@ -147,73 +148,6 @@ export default function Index() {
             </View>
             <Text style={styles.tileSubtitle}>You can change language later in Profile / प्रोफ़ाइल में बाद में भाषा बदल सकते हैं</Text>
           </View>
-        </SafeAreaView>
-      </View>
-    );
-  }
-
-  // --- VIEW 2: INTERACTIVE ASSISTANT SCREEN ---
-  if (showAssistant) {
-    return (
-      <View style={styles.blackBackground}>
-        <StatusBar barStyle="light-content" />
-        <SafeAreaView style={styles.safeArea}>
-          <Animated.View style={[styles.mainContent, { opacity: fadeAnim }]}>
-            
-            {/* Header Text Inside Blue Gradient Tile */}
-            <View style={styles.blueGradientTile}>
-              <Text style={styles.tileTitle}>KMT Bazaar Assistant</Text>
-              <Text style={styles.tileSubtitle}>
-              [ Aapka Live Assistant ]
-              </Text>
-            </View>
-
-            {/* Character Section */}
-            <View style={styles.characterContainer} pointerEvents="box-none">
-              <View style={styles.characterWrapper} pointerEvents="box-none">
-                <TouchableOpacity
-                  style={{ width: assistantSize, height: assistantSize, alignItems: "center", justifyContent: "center" }}
-                  activeOpacity={0.92}
-                  onPress={playWelcomeGreeting}
-                  accessibilityRole="button"
-                  accessibilityLabel="Replay KMT Bazaar welcome greeting"
-                >
-                  <RobotAvatar
-                    size={assistantSize}
-                    talking={greetingPlaying}
-                  />
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {/* Voice GIF Container (Below Assistant, Above Buttons) */}
-            <TouchableOpacity
-              activeOpacity={0.8}
-              style={styles.voiceRectContainer}
-              onPress={playWelcomeGreeting}
-            >
-              <Image
-                source={VoiceGif}
-                style={[styles.voiceRectGif, { opacity: greetingPlaying ? 1 : 0.52 }]}
-                resizeMode="contain"
-              />
-            </TouchableOpacity>
-            {greetingNeedsTap && <Text style={styles.greetingPrompt}>स्वागत की आवाज़ सुनने के लिए यहाँ टैप करें</Text>}
-
-            {/* Navigation Actions */}
-            <View style={styles.actionContainer}>
-              <TouchableOpacity
-                activeOpacity={0.85}
-                style={styles.primaryBtnWrapper}
-                onPress={() => router.replace("/(tabs)/home")}
-              >
-                <View style={styles.primaryGradientBtn}>
-                  <Text style={styles.primaryBtnText}>Let&apos;s get started</Text>
-                </View>
-              </TouchableOpacity>
-            </View>
-
-          </Animated.View>
         </SafeAreaView>
       </View>
     );

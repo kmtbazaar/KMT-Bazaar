@@ -89,33 +89,13 @@ export default function ForgotPassword() {
   };
 
   const changePassword = async () => {
-    if (!newPassword) {
-      setError("Please enter a new password");
-      return;
-    }
-
-    if (newPassword.length < 8) {
-      setError("Password must be at least 8 characters");
-      return;
-    }
-
-    if (!/[A-Z]/.test(newPassword)) {
-      setError("Password must include at least one uppercase letter (A-Z)");
-      return;
-    }
-
-    if (!/[0-9]/.test(newPassword)) {
-      setError("Password must include at least one number (0-9)");
-      return;
-    }
-
-    if (!/[^A-Za-z0-9]/.test(newPassword)) {
-      setError("Password must include at least one special character (!@#$)");
+    if (!/^[0-9]{6}$/.test(newPassword)) {
+      setError("Enter a 6-digit numeric PIN.");
       return;
     }
 
     if (!confirmPassword) {
-      setError("Please confirm your password");
+      setError("Please confirm your PIN");
       return;
     }
 
@@ -325,10 +305,10 @@ export default function ForgotPassword() {
         />
       </View>
 
-      <Text style={s.title}>Create New Password</Text>
+      <Text style={s.title}>Create New Login PIN</Text>
 
       <Text style={s.subtitle}>
-        Set a new password for your KMT Bazaar account.
+        Set a new 6-digit PIN for your KMT Bazaar account.
       </Text>
 
       <View style={s.inputBox}>
@@ -341,11 +321,13 @@ export default function ForgotPassword() {
         <TextInput
           value={newPassword}
           onChangeText={(value) => {
-            setNewPassword(value);
+            setNewPassword(value.replace(/[^0-9]/g, "").slice(0, 6));
             setError("");
           }}
-          placeholder="New password"
+          placeholder="New 6-digit PIN"
           placeholderTextColor="#94A3B8"
+          keyboardType="number-pad"
+          maxLength={6}
           secureTextEntry
           autoCapitalize="none"
           autoCorrect={false}
@@ -365,11 +347,13 @@ export default function ForgotPassword() {
         <TextInput
           value={confirmPassword}
           onChangeText={(value) => {
-            setConfirmPassword(value);
+            setConfirmPassword(value.replace(/[^0-9]/g, "").slice(0, 6));
             setError("");
           }}
-          placeholder="Confirm new password"
+          placeholder="Confirm new 6-digit PIN"
           placeholderTextColor="#94A3B8"
+          keyboardType="number-pad"
+          maxLength={6}
           secureTextEntry
           autoCapitalize="none"
           autoCorrect={false}
@@ -380,11 +364,8 @@ export default function ForgotPassword() {
       </View>
 
       <View style={s.passwordRequirements}>
-        <Text style={s.passwordHintTitle}>Password requirements</Text>
-        <Text style={s.passwordHint}>At least 8 characters</Text>
-        <Text style={s.passwordHint}>At least one uppercase letter (A-Z)</Text>
-        <Text style={s.passwordHint}>At least one number (0-9)</Text>
-        <Text style={s.passwordHint}>At least one special character (!@#$)</Text>
+        <Text style={s.passwordHintTitle}>PIN requirement</Text>
+        <Text style={s.passwordHint}>Exactly 6 digits (0–9)</Text>
       </View>
 
       {error ? <Text style={s.error}>{error}</Text> : null}
@@ -403,7 +384,7 @@ export default function ForgotPassword() {
           <ActivityIndicator color="#FFFFFF" />
         ) : (
           <>
-            <Text style={s.primaryButtonText}>Reset Password</Text>
+            <Text style={s.primaryButtonText}>Reset PIN</Text>
 
             <MaterialCommunityIcons
               name="lock-reset"
@@ -426,11 +407,11 @@ export default function ForgotPassword() {
         />
       </View>
 
-      <Text style={s.title}>Password Reset Successfully</Text>
+      <Text style={s.title}>Login PIN Reset Successfully</Text>
 
       <Text style={s.subtitle}>
-        Your KMT Bazaar password has been changed successfully. You can now
-        login with your new password.
+        Your KMT Bazaar login PIN has been changed successfully. You can now
+        login with your new 6-digit PIN.
       </Text>
 
       <Pressable

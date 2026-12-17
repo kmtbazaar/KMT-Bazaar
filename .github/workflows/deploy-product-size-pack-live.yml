@@ -55,6 +55,7 @@ on:
       - "frontend/public/sitemap.xml"
       - "frontend/components/PhotographyCustomerPage.tsx"
       - "frontend/app/auth/register.tsx"
+      - "frontend/app/auth/forgot-password.tsx"
       - "frontend/app/role/[role].tsx"
       - "frontend/app/(tabs)/cart.tsx"
       - "frontend/app/vendor/orders.tsx"
@@ -166,7 +167,7 @@ jobs:
           const robots = fs.readFileSync("public/robots.txt", "utf8");
           assert.ok(!home.includes('expo-router/head') && !home.includes('HomeSearchMetadata') && !home.includes('dangerouslySetInnerHTML'), "Homepage must not inject runtime Head/JSON-LD nodes into the animated root screen.");
           assert.ok(!home.includes("SearchEntryLinks") && !home.includes(">Shop Now</Text>") && !home.includes(">Book Now</Text>"), "Homepage must remain in its pre-Shop Now/Book Now state.");
-          assert.ok(home.includes("Let&apos;s get started"), "Homepage must retain the existing KMT Bazaar Assistant entry action.");
+          assert.ok(!home.includes("Let's get started") && !home.includes("Let&apos;s get started") && home.includes("continueWithLanguage") && home.includes('router.replace("/(tabs)/home")'), "Visitors must enter the storefront directly after the splash/language step without a separate Let's get started screen.");
           assert.ok(book.includes('/service/photography') && book.includes('/service/premium_decorator') && book.includes('/holiday') && book.includes('/car-rental') && book.includes('/daily-services'), "Book Now must list the real public KMT Bazaar service destinations.");
           assert.ok(guard.includes('first === "book-now"'), "Guests must be allowed to open the Book Now hub without signing in.");
           for (const url of ["/", "/categories", "/book-now", "/service/photography", "/service/premium_decorator", "/holiday", "/car-rental", "/daily-services"]) {
@@ -592,10 +593,9 @@ jobs:
           assert.ok(entry.includes("/api/assistant/welcome-audio?v=2"), "Assistant screen must play the generated Hindi welcome audio");
           assert.ok(entry.includes("talking={greetingPlaying}") && entry.includes("<RobotAvatar"), "Welcome robot mouth lights must follow the greeting audio");
           assert.match(entry, /mainContent:\s*\{[\s\S]*?justifyContent:\s*"center"/, "Welcome assistant layout must be vertically centered");
-          assert.match(entry, /characterContainer:\s*\{[\s\S]*?position:\s*"absolute"[\s\S]*?top:\s*0[\s\S]*?bottom:\s*0[\s\S]*?justifyContent:\s*"center"/, "Assistant character layer must be centered on the full screen");
-          assert.ok(entry.includes('pointerEvents="box-none">') && entry.includes('styles.characterWrapper} pointerEvents="box-none"'), "Center overlay must pass through taps outside the robot");
-          assert.ok(entry.includes("style={{ width: assistantSize, height: assistantSize, alignItems: \"center\", justifyContent: \"center\" }}"), "Robot touch target must be limited to the visible circle");
-          assert.ok(entry.includes("onPress={() => router.replace(\"/(tabs)/home\")}"), "Let's get started must open the storefront home before customer login");
+          assert.ok(entry.includes("hasSelectedLanguage") && entry.includes("continueWithLanguage") && entry.includes('router.replace("/(tabs)/home")'), "Returning visitors must bypass the welcome page and first-time visitors must enter the storefront immediately after choosing a language.");
+          assert.ok(entry.includes("Choose your language / अपनी भाषा चुनें") && entry.includes("<RobotAvatar"), "First-time visitors must retain the language chooser and KMT assistant.");
+          assert.ok(!entry.includes("Let's get started") && !entry.includes("Let&apos;s get started"), "The separate Let's get started screen must be removed.");
           const routes = fs.readFileSync("app/_layout.tsx", "utf8");
           const cart = fs.readFileSync("src/CartContext.tsx", "utf8");
           const login = fs.readFileSync("app/auth/login.tsx", "utf8");
@@ -629,6 +629,12 @@ jobs:
           const home = fs.readFileSync("app/(tabs)/home.tsx", "utf8");
           const index = fs.readFileSync("app/index.tsx", "utf8");
           const backend = fs.readFileSync("../backend/server.py", "utf8");
+          const registration = fs.readFileSync("app/auth/register.tsx", "utf8");
+          const forgotPassword = fs.readFileSync("app/auth/forgot-password.tsx", "utf8");
+          assert.ok(login.includes('credentialMode === "pin"') && login.includes('credentialMode === "legacy"') && login.includes("Existing password") && login.includes("6-digit login PIN"), "Login must support new six-digit PINs and existing passwords.");
+          assert.ok(registration.includes("/^[0-9]{6}$/") && registration.includes("Create 6-digit login PIN") && registration.includes("Confirm 6-digit PIN"), "New registration must require and confirm a six-digit numeric PIN.");
+          assert.ok(forgotPassword.includes("/^[0-9]{6}$/") && forgotPassword.includes("New 6-digit PIN") && forgotPassword.includes("Confirm new 6-digit PIN"), "Password recovery must reset credentials to a six-digit PIN.");
+          assert.ok(backend.includes('re.fullmatch(r"[0-9]{6}", str(password or ""))') && backend.includes("Login PIN must be exactly 6 digits"), "Backend must validate PINs without changing existing user records.");
           assert.ok(login.includes("api.googleConfig()"), "Login must load the OAuth client ID from backend configuration");
           assert.ok(login.includes("google.accounts.id.initialize") && login.includes("google.accounts.id.renderButton"), "Google Identity Services button must be initialized");
           assert.ok(!login.includes("EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID"), "Login must not rely on a separate build-time OAuth client ID");

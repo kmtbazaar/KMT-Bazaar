@@ -57,17 +57,8 @@ const [otp, setOtp] = useState("");
 const [otpLoading, setOtpLoading] = useState(false);
 const [resendLoading, setResendLoading] = useState(false);
 
-// Password validation rules
-const hasMinLength = password.length >= 8;
-const hasUppercase = /[A-Z]/.test(password);
-const hasNumber = /[0-9]/.test(password);
-const hasSpecialChar = /[^A-Za-z0-9]/.test(password);
-
-const passwordValid =
-hasMinLength &&
-hasUppercase &&
-hasNumber &&
-hasSpecialChar;
+// New accounts use a six-digit numeric login PIN.
+const passwordValid = /^[0-9]{6}$/.test(password);
 
 const passwordsMatch =
 password.length > 0 &&
@@ -99,7 +90,7 @@ if (!/^[0-9]{10}$/.test(phone.trim())) {
   return;
 }
 if (!passwordValid) {
-  setError("Please fulfill all password requirements.");
+  setError("Enter a 6-digit numeric PIN.");
   return;
 }
 if (!confirmPassword) {
@@ -372,46 +363,32 @@ color={COLORS.text}
 
       <Field
         icon="lock-outline"
-        placeholder="Password"
+        placeholder="Create 6-digit login PIN"
         value={password}
-        onChangeText={setPassword}
+        onChangeText={(value: string) => setPassword(value.replace(/[^0-9]/g, "").slice(0, 6))}
+        keyboardType="number-pad"
+        maxLength={6}
         secure
         testID="register-password-input"
       />
 
-      {/* Password Rule Hint */}
       {password.length > 0 && (
         <View style={s.ruleBox}>
-          <Text style={s.ruleHeading}>Password requirements</Text>
-
+          <Text style={s.ruleHeading}>PIN requirement</Text>
           <PasswordRule
-            text="At least 8 characters"
-            valid={hasMinLength}
-          />
-
-          <PasswordRule
-            text="At least one uppercase letter (A-Z)"
-            valid={hasUppercase}
-          />
-
-          <PasswordRule
-            text="At least one number (0-9)"
-            valid={hasNumber}
-          />
-
-          <PasswordRule
-            text="At least one special character (!@#$)"
-            valid={hasSpecialChar}
+            text="Exactly 6 digits (0–9)"
+            valid={passwordValid}
           />
         </View>
       )}
 
-      {/* Confirm Password */}
       <Field
         icon="lock-check-outline"
-        placeholder="Confirm password"
+        placeholder="Confirm 6-digit PIN"
         value={confirmPassword}
-        onChangeText={setConfirmPassword}
+        onChangeText={(value: string) => setConfirmPassword(value.replace(/[^0-9]/g, "").slice(0, 6))}
+        keyboardType="number-pad"
+        maxLength={6}
         secure
         testID="register-confirm-password-input"
       />
@@ -424,7 +401,7 @@ color={COLORS.text}
           ]}
         >
           {passwordsMatch
-            ? "✓ Passwords match"
+            ? "✓ PINs match"
             : "✕ Passwords do not match"}
         </Text>
       )}

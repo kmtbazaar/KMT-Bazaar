@@ -53,6 +53,7 @@ export default function Login() {
   const [accountChecked, setAccountChecked] = useState(false);
   const [registered, setRegistered] = useState(false);
   const [password, setPassword] = useState("");
+  const [credentialMode, setCredentialMode] = useState<"pin" | "legacy">("pin");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -76,6 +77,7 @@ export default function Login() {
       setAccountChecked(false);
       setRegistered(false);
       setPassword("");
+      setCredentialMode("pin");
       setEmailOtpStep(false);
       setEmailOtp("");
       setShowPassword(false);
@@ -345,8 +347,12 @@ export default function Login() {
   };
 
   const onLogin = async () => {
-    if (!password) {
-      setError("Please enter your password");
+    if (credentialMode === "pin" && !/^[0-9]{6}$/.test(password)) {
+      setError("Please enter your 6-digit login PIN");
+      return;
+    }
+    if (credentialMode === "legacy" && !password) {
+      setError("Please enter your existing password");
       return;
     }
 
@@ -592,13 +598,33 @@ export default function Login() {
               <>
                 {!emailOtpStep ? (
                   <>
+                    <View style={s.tabsRow}>
+                      <Pressable
+                        testID="login-credential-pin"
+                        onPress={() => { setCredentialMode("pin"); setPassword(""); setError(null); }}
+                        style={[s.tab, credentialMode === "pin" && s.tabActive]}
+                      >
+                        <MaterialCommunityIcons name="dialpad" size={18} color={credentialMode === "pin" ? "#FF6E00" : "#64748B"} />
+                        <Text style={[s.tabText, credentialMode === "pin" && s.tabTextActive]}>6-digit PIN</Text>
+                      </Pressable>
+                      <Pressable
+                        testID="login-credential-existing-password"
+                        onPress={() => { setCredentialMode("legacy"); setPassword(""); setError(null); }}
+                        style={[s.tab, credentialMode === "legacy" && s.tabActive]}
+                      >
+                        <MaterialCommunityIcons name="lock-outline" size={18} color={credentialMode === "legacy" ? "#FF6E00" : "#64748B"} />
+                        <Text style={[s.tabText, credentialMode === "legacy" && s.tabTextActive]}>Existing password</Text>
+                      </Pressable>
+                    </View>
                     <View style={s.fieldWrap}>
                       <MaterialCommunityIcons name="lock-outline" size={22} color="#64748B" />
                       <TextInput
                         testID="login-password-input"
-                        placeholder="Password"
+                        placeholder={credentialMode === "pin" ? "6-digit login PIN" : "Existing password"}
                         value={password}
-                        onChangeText={setPassword}
+                        onChangeText={(value) => setPassword(credentialMode === "pin" ? value.replace(/[^0-9]/g, "").slice(0, 6) : value)}
+                        keyboardType={credentialMode === "pin" ? "number-pad" : "default"}
+                        maxLength={credentialMode === "pin" ? 6 : undefined}
                         secureTextEntry={!showPassword}
                         autoCapitalize="none"
                         placeholderTextColor="#94A3B8"
@@ -639,7 +665,7 @@ export default function Login() {
                       onPress={() => router.push(`/auth/forgot-password?email=${encodeURIComponent(identifier.trim().toLowerCase())}` as any)}
                       testID="forgot-password"
                     >
-                      <Text style={s.forgotPassword}>Forgot Password?</Text>
+                      <Text style={s.forgotPassword}>Forgot PIN / Password?</Text>
                     </Pressable>
                   </>
                 ) : (

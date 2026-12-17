@@ -665,10 +665,10 @@ def normalize_phone(value: str) -> str:
 
 
 def validate_signup_password(password: str):
-    if len(password) < 8 or not re.search(r"[A-Z]", password) or not re.search(r"[0-9]", password) or not re.search(r"[^A-Za-z0-9]", password):
+    if not re.fullmatch(r"[0-9]{6}", str(password or "")):
         raise HTTPException(
             status_code=400,
-            detail="Password must be at least 8 characters and include uppercase, number, and special character",
+            detail="Login PIN must be exactly 6 digits",
         )
 
 
