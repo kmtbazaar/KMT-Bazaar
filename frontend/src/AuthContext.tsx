@@ -45,8 +45,10 @@ interface AuthCtx {
 }
 
 function isAuthFailure(error: any): boolean {
+  // 403 means the request is authenticated but forbidden (for example an
+  // Origin/role policy rejection). Only 401 means the saved session is invalid.
   const status = Number(error?.status);
-  return status === 401 || status === 403 || /HTTP (401|403)\b/.test(String(error?.message || ""));
+  return status === 401 || /HTTP 401\b/.test(String(error?.message || ""));
 }
 
 // Browser startup can hit a short network/TLS/proxy hiccup before the API is
@@ -333,13 +335,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             syncAgainAfterRefresh = false;
             void expireWebSession();
           } else if (Number(error?.status) === 403) {
-            sessionRejected = true;
-            syncAgainAfterRefresh = false;
-            void clearRejectedSession().then(() => {
-              clearWebSessionMarkers();
-              setSessionExpired(false);
-              setU(null);
-            });
+            // Keep the verified login intact. A 403 is a policy/permission
+            // rejection, not proof that the HttpOnly session has expired.
+            // The next normal activity can retry the refresh after the
+            // underlying Origin or permission issue is corrected.
+            console.warn(
+              "[auth] Web session refresh was forbidden (HTTP 403); keeping the current login",
+              error
+            );
           } else {
             console.warn("[auth] Could not refresh the active web session", error);
           }
